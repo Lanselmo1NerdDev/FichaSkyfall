@@ -1,2 +1,0 @@
-# FichaSkyfall
-Ficha Automática SkyfallRPG
