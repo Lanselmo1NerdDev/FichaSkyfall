@@ -1,0 +1,335 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, CheckCircle2, RotateCcw, Shield } from 'lucide-react';
+import type { Campaign } from '@/types';
+import {
+  buildInitialSheet,
+  getCreationSteps,
+  isCreationStepComplete,
+  type CreationStepId,
+  type CreationWizardState,
+} from '@/engine';
+import { dataRegistry } from '@/data/registry';
+import { getCampaignById, isSupabaseConfigured } from '@/services';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useSheetsStore } from '@/store/useSheetsStore';
+import { LegacyStep } from '@/components/wizard/steps/LegacyStep';
+import { BackgroundStep } from '@/components/wizard/steps/BackgroundStep';
+import { ClassStep } from '@/components/wizard/steps/ClassStep';
+import { AttributesStep } from '@/components/wizard/steps/AttributesStep';
+import { SpellsStep } from '@/components/wizard/steps/SpellsStep';
+import {
+  DetailsStep,
+  EquipmentStep,
+} from '@/components/wizard/steps/EquipmentAndDetailsStep';
+
+const STEP_LABELS: Record<CreationStepId, string> = {
+  legacy: 'Legado',
+  background: 'Antecedente',
+  class: 'Classe',
+  attributes: 'Atributos',
+  spells: 'Magias',
+  equipment: 'Equipamento',
+  details: 'Detalhes',
+};
+
+const INITIAL_DRAFT: CreationWizardState = {
+  attributeMethod: 'fixed',
+  baseAttributes: { FOR: 3, DES: 2, CON: 2, INT: 1, SAB: 0, CAR: -1 },
+  fixedBonusAttribute: 'CON',
+};
+
+export function WizardPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const campaignIdParam = searchParams.get('campaignId') ?? undefined;
+  const { user } = useAuthStore();
+  const {
+    wizardDraft,
+    wizardDraftStep,
+    setWizardDraft,
+    clearWizardDraft,
+    saveSheet,
+    syncSheetToCloud,
+  } = useSheetsStore();
+
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+
+  useEffect(() => {
+    const targetId = campaignIdParam ?? wizardDraft?.campaignId;
+    if (!targetId || !isSupabaseConfigured() || !user) {
+      setCampaign(null);
+      return;
+    }
+    let active = true;
+    getCampaignById(targetId)
+      .then((c) => {
+        if (active) setCampaign(c);
+      })
+      .catch(() => {
+        if (active) setCampaign(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignIdParam, wizardDraft?.campaignId, user]);
+
+  const state: CreationWizardState = useMemo(() => {
+    const base = wizardDraft ?? INITIAL_DRAFT;
+    if (campaignIdParam && base.campaignId !== campaignIdParam) {
+      return { ...base, campaignId: campaignIdParam };
+    }
+    return base;
+  }, [wizardDraft, campaignIdParam]);
+  const steps = useMemo(() => getCreationSteps(state), [state]);
+  const currentIdx = Math.min(wizardDraftStep, steps.length - 1);
+  const currentStep = steps[currentIdx] ?? 'legacy';
+
+  const updateState = (patch: Partial<CreationWizardState>) => {
+    const next = { ...state, ...patch };
+    setWizardDraft(next, currentIdx);
+  };
+
+  const setStepIndex = (idx: number) => {
+    setWizardDraft(state, Math.max(0, Math.min(steps.length - 1, idx)));
+  };
+
+  const canProceed = isCreationStepComplete(currentStep, state);
+  const isLastStep = currentIdx === steps.length - 1;
+
+  // Pré-visualização em tempo real usando o motor puro!
+  const preview = useMemo(() => buildInitialSheet(state, 'preview'), [state]);
+  const legacyName = state.legacyId
+    ? dataRegistry.getLegacyById(state.legacyId)?.name
+    : '—';
+  const className = state.classId
+    ? dataRegistry.getClassById(state.classId)?.name
+    : '—';
+
+  const handleFinish = () => {
+    if (!canProceed) return;
+    const sheet = buildInitialSheet(state);
+    // Auto-equipa primeira armadura/escudo/arma escolhidos para experiência imediata!
+    const firstArmor = sheet.inventory.find(
+      (i) => i.category === 'armadura_leve' || i.category === 'armadura_pesada'
+    );
+    const firstShield = sheet.inventory.find((i) => i.category === 'escudo');
+    const firstWeapon = sheet.inventory.find(
+      (i) =>
+        i.category === 'arma_simples' ||
+        i.category === 'arma_marcial' ||
+        i.category === 'arma_fogo' ||
+        i.category === 'arma_regional'
+    );
+    const saved = saveSheet({
+      ...sheet,
+      campaignId: campaign?.id ?? state.campaignId,
+      equippedArmorId: firstArmor?.instanceId,
+      equippedShieldId: firstShield?.instanceId,
+      wieldedMainHandId: firstWeapon?.instanceId,
+    });
+    if (user && (campaign?.id || state.campaignId)) {
+      void syncSheetToCloud(saved.id).catch(() => {});
+    }
+    clearWizardDraft();
+    navigate(`/ficha/${saved.id}`);
+  };
+
+  return (
+    <div className="space-y-6">
+      {campaign && (
+        <div className="rounded-lg border border-accent/50 bg-accent/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-accent font-semibold">
+            <Shield className="w-4 h-4" />
+            Criando ficha para a campanha: <span>{campaign.name}</span>
+          </div>
+          <span className="text-muted">
+            Nível inicial da mesa: <strong className="text-foreground">{campaign.startingLevel}</strong>
+            {' · '}Restrições do Mestre aplicadas automaticamente.
+          </span>
+        </div>
+      )}
+
+      {/* Barra de Progresso */}
+      <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs uppercase tracking-widest text-accent font-semibold">
+            Assistente de Criação · Passo {currentIdx + 1} de {steps.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              clearWizardDraft();
+            }}
+            className="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Recomeçar
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {steps.map((stepId, idx) => {
+            const done = idx < currentIdx && isCreationStepComplete(stepId, state);
+            const active = idx === currentIdx;
+            return (
+              <button
+                key={stepId}
+                type="button"
+                onClick={() => idx <= currentIdx && setStepIndex(idx)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                  active
+                    ? 'bg-primary text-primary-foreground border border-accent'
+                    : done
+                      ? 'bg-surface-elevated text-accent border border-accent/40 cursor-pointer'
+                      : 'bg-surface-elevated/50 text-muted border border-border'
+                }`}
+              >
+                {idx + 1}. {STEP_LABELS[stepId]}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Corpo + Preview Lateral */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-8 rounded-lg border border-border bg-surface p-5 sm:p-6">
+          {currentStep === 'legacy' && (
+            <LegacyStep
+              state={state}
+              onChange={updateState}
+              restrictions={campaign?.restrictions}
+            />
+          )}
+          {currentStep === 'background' && (
+            <BackgroundStep state={state} onChange={updateState} />
+          )}
+          {currentStep === 'class' && (
+            <ClassStep
+              state={state}
+              onChange={updateState}
+              restrictions={campaign?.restrictions}
+            />
+          )}
+          {currentStep === 'attributes' && (
+            <AttributesStep state={state} onChange={updateState} />
+          )}
+          {currentStep === 'spells' && <SpellsStep state={state} onChange={updateState} />}
+          {currentStep === 'equipment' && (
+            <EquipmentStep state={state} onChange={updateState} />
+          )}
+          {currentStep === 'details' && <DetailsStep state={state} onChange={updateState} />}
+
+          {/* Navegação inferior */}
+          <div className="flex items-center justify-between gap-3 mt-8 pt-4 border-t border-border">
+            <button
+              type="button"
+              disabled={currentIdx === 0}
+              onClick={() => setStepIndex(currentIdx - 1)}
+              className="inline-flex items-center gap-2 rounded-md border border-border bg-surface-elevated px-4 py-2.5 text-sm font-semibold disabled:opacity-40 hover:border-accent cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" /> Anterior
+            </button>
+
+            {isLastStep ? (
+              <button
+                type="button"
+                disabled={!canProceed}
+                onClick={handleFinish}
+                className="inline-flex items-center gap-2 rounded-md bg-accent text-accent-foreground px-5 py-2.5 text-sm font-bold disabled:opacity-40 hover:brightness-110 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Finalizar Ficha
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canProceed}
+                onClick={() => setStepIndex(currentIdx + 1)}
+                className="inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground border border-accent/60 px-5 py-2.5 text-sm font-semibold disabled:opacity-40 hover:brightness-110 cursor-pointer"
+              >
+                Próximo <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Preview em Tempo Real */}
+        <aside className="lg:col-span-4 rounded-lg border border-border bg-surface p-5 space-y-4 lg:sticky lg:top-20">
+          <div className="border-b border-border pb-3">
+            <p className="text-[11px] uppercase tracking-widest text-accent font-semibold">
+              Pré-visualização em Tempo Real
+            </p>
+            <h3 className="font-display text-lg font-bold mt-0.5">
+              {state.name?.trim() || 'Nova Personagem'}
+            </h3>
+            <p className="text-xs text-muted">
+              {legacyName} · {className} Nv. 1
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+              <div className="text-xl font-display font-bold text-accent">
+                {preview.computed.maxHp}
+              </div>
+              <div className="text-[10px] uppercase text-muted">PV Máx</div>
+            </div>
+            <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+              <div className="text-xl font-display font-bold text-accent">
+                {preview.computed.maxEp}
+              </div>
+              <div className="text-[10px] uppercase text-muted">PE Máx</div>
+            </div>
+            <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+              <div className="text-xl font-display font-bold text-accent">
+                +{preview.computed.proficiencyBonus}
+              </div>
+              <div className="text-[10px] uppercase text-muted">Prof.</div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] uppercase tracking-wider text-muted font-semibold">
+              6 Proteções
+            </p>
+            <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
+              {(['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'] as const).map((k) => {
+                const p = preview.computed.protections[k];
+                return (
+                  <div
+                    key={k}
+                    className={`rounded border py-1.5 ${
+                      p.proficient
+                        ? 'border-accent/60 bg-primary/20'
+                        : 'border-border bg-surface-elevated'
+                    }`}
+                  >
+                    <span className="text-[10px] text-muted block">{k}</span>
+                    <span className="font-bold">{p.total}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="text-xs text-muted space-y-1 pt-2 border-t border-border">
+            <div className="flex justify-between">
+              <span>Deslocamento:</span>
+              <strong className="text-foreground">{preview.computed.effectiveDisplacement} m</strong>
+            </div>
+            <div className="flex justify-between">
+              <span>Limite de Volume:</span>
+              <strong className="text-foreground">
+                {preview.computed.usedVolume}/{preview.computed.maxVolume}
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span>Fragmentação Arcana:</span>
+              <strong className="text-foreground">{preview.computed.arcaneFragmentLimit}</strong>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
