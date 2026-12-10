@@ -96,7 +96,7 @@ export function PdfExportModal({ sheet, onClose }: PdfExportModalProps) {
                   Incluir apêndice de anotações e história
                 </strong>
                 <span className="text-muted">
-                  Anexa página A4 extra com frase de apresentação, motivação, aparência,
+                  Anexa página A4 extra com descrição do personagem, motivação, aparência,
                   notas e eventuais itens/habilidades/magias excedentes.
                 </span>
               </span>

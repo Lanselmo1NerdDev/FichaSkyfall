@@ -664,7 +664,7 @@ export async function fillOfficialSheetPdf(
     const bioEntries: AppendixSection['entries'] = [];
     if (sheet.presentationPhrase?.trim()) {
       bioEntries.push({
-        heading: 'Frase de Apresentação',
+        heading: 'Descrição do Personagem',
         body: sheet.presentationPhrase.trim(),
       });
     }

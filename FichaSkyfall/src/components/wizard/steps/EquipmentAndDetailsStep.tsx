@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PackagePlus, Search, Trash2 } from 'lucide-react';
+import { Check, PackagePlus, Search, Trash2 } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import type {
   CreationWizardState,
@@ -201,7 +201,41 @@ export function EquipmentStep({
   );
 }
 
+const PRONOUN_OPTIONS = ['Ela / Dela', 'Ele / Dele', 'Elu / Delu'] as const;
+
+function normalizePronounToken(value: string): string {
+  return value.toLowerCase().replace(/\s+/g, '');
+}
+
+function parseSelectedPronouns(pronouns?: string): Set<string> {
+  if (!pronouns) return new Set();
+  const tokens = pronouns
+    .split(',')
+    .map((part) => normalizePronounToken(part))
+    .filter(Boolean);
+  const selected = new Set<string>();
+  for (const option of PRONOUN_OPTIONS) {
+    if (tokens.includes(normalizePronounToken(option))) {
+      selected.add(option);
+    }
+  }
+  return selected;
+}
+
 export function DetailsStep({ state, onChange }: Props) {
+  const selectedPronouns = parseSelectedPronouns(state.pronouns);
+
+  const togglePronoun = (option: (typeof PRONOUN_OPTIONS)[number]) => {
+    const next = new Set(selectedPronouns);
+    if (next.has(option)) {
+      next.delete(option);
+    } else {
+      next.add(option);
+    }
+    const formatted = PRONOUN_OPTIONS.filter((opt) => next.has(opt)).join(', ');
+    onChange({ pronouns: formatted || undefined });
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -225,18 +259,44 @@ export function DetailsStep({ state, onChange }: Props) {
           />
         </label>
 
-        <label className="space-y-1.5 block">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+        <fieldset className="space-y-1.5">
+          <legend className="text-xs font-semibold uppercase tracking-wider text-muted">
             Pronomes
-          </span>
-          <input
-            type="text"
-            value={state.pronouns ?? ''}
-            onChange={(e) => onChange({ pronouns: e.target.value })}
-            placeholder="Ex: ela/dela, ele/dele, elu/delu"
-            className="w-full rounded-md border border-border bg-surface-elevated px-3 py-2.5 text-sm focus:outline-none focus:border-accent"
-          />
-        </label>
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {PRONOUN_OPTIONS.map((option) => {
+              const checked = selectedPronouns.has(option);
+              return (
+                <label
+                  key={option}
+                  className={`flex-1 min-w-[104px] inline-flex items-center justify-center gap-2 rounded-md border px-2.5 py-2.5 text-xs font-medium transition cursor-pointer select-none focus-within:ring-2 focus-within:ring-accent ${
+                    checked
+                      ? 'border-accent bg-primary/25 ring-1 ring-accent text-foreground'
+                      : 'border-border bg-surface-elevated text-muted hover:border-accent/50 hover:text-foreground'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePronoun(option)}
+                    className="sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${
+                      checked
+                        ? 'bg-primary border-accent text-primary-foreground'
+                        : 'bg-surface border-border'
+                    }`}
+                  >
+                    {checked && <Check className="w-3 h-3" />}
+                  </span>
+                  <span className="whitespace-nowrap">{option}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <label className="space-y-1.5 block sm:col-span-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -266,13 +326,13 @@ export function DetailsStep({ state, onChange }: Props) {
 
         <label className="space-y-1.5 block sm:col-span-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Frase de Apresentação (p. 64)
+            Descrição do Personagem
           </span>
           <textarea
-            rows={2}
+            rows={3}
             value={state.presentationPhrase ?? ''}
             onChange={(e) => onChange({ presentationPhrase: e.target.value })}
-            placeholder="Ex: Marina Vitz é uma elfa do outono, combatente arqueira..."
+            placeholder="Ex: Aparência, personalidade, vestimentas, trejeitos ou história marcante..."
             className="w-full rounded-md border border-border bg-surface-elevated px-3 py-2 text-sm focus:outline-none focus:border-accent"
           />
         </label>
