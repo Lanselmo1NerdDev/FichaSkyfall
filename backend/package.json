@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsup src/server.ts --format esm --platform node --target node20 --sourcemap --clean --out-dir dist",
+    "build:worker": "esbuild src/worker.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=dist/worker.js",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

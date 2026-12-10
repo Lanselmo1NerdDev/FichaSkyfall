@@ -247,4 +247,30 @@ describe('Backend HTTP API (/api/v1)', () => {
     expect(badPayload.status).toBe(400);
     expect(badPayload.data.error.code).toBe('INVALID_PAYLOAD');
   });
+
+  it('permite origens CORS exatas e wildcards de Preview da Cloudflare Workers', async () => {
+    const corsApp = createApp({
+      corsOrigins:
+        'https://fichaskyfall.kyoia100.workers.dev,https://*.fichaskyfall.kyoia100.workers.dev',
+    });
+
+    const prodRes = await corsApp.request('/api/v1/health', {
+      headers: { Origin: 'https://fichaskyfall.kyoia100.workers.dev' },
+    });
+    expect(prodRes.headers.get('access-control-allow-origin')).toBe(
+      'https://fichaskyfall.kyoia100.workers.dev'
+    );
+
+    const previewRes = await corsApp.request('/api/v1/health', {
+      headers: { Origin: 'https://feat-backend.fichaskyfall.kyoia100.workers.dev' },
+    });
+    expect(previewRes.headers.get('access-control-allow-origin')).toBe(
+      'https://feat-backend.fichaskyfall.kyoia100.workers.dev'
+    );
+
+    const blockedRes = await corsApp.request('/api/v1/health', {
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(blockedRes.headers.get('access-control-allow-origin')).toBeNull();
+  });
 });

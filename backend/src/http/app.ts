@@ -30,6 +30,22 @@ function parseOrigins(raw?: string | string[]): string[] | '*' {
     .filter(Boolean);
 }
 
+function isOriginAllowed(origin: string, allowed: string[] | '*'): boolean {
+  if (allowed === '*') return true;
+  for (const entry of allowed) {
+    if (entry === origin) return true;
+    if (entry.includes('*')) {
+      const escaped = entry
+        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*/g, '[^/]+');
+      if (new RegExp(`^${escaped}$`).test(origin)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function createApp(options: CreateAppOptions = {}) {
   const app = new Hono<{ Bindings: AppBindings }>();
 
@@ -44,7 +60,7 @@ export function createApp(options: CreateAppOptions = {}) {
       origin: (origin) => {
         if (allowed === '*') return origin || '*';
         if (!origin) return allowed[0] ?? '*';
-        return allowed.includes(origin) ? origin : '';
+        return isOriginAllowed(origin, allowed) ? origin : '';
       },
       allowMethods: ['GET', 'POST', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization'],
