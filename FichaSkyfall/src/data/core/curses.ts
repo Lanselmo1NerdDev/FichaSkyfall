@@ -1,6 +1,7 @@
 import type { CurseDefinition } from '@/types';
+import { CURSE_REFERENCE_ART } from './referenceArt';
 
-export const CORE_CURSES: readonly CurseDefinition[] = [
+const RAW_CORE_CURSES: readonly CurseDefinition[] = [
   {
     id: 'aetherideo',
     name: 'Aetherídeo',
@@ -320,3 +321,10 @@ export const CORE_CURSES: readonly CurseDefinition[] = [
     ],
   },
 ] as const;
+
+export const CORE_CURSES: readonly CurseDefinition[] = RAW_CORE_CURSES.map(
+  (curse) => ({
+    ...curse,
+    referenceArt: CURSE_REFERENCE_ART[curse.id],
+  })
+);

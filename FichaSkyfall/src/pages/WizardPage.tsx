@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Image as ImageIcon,
   Loader2,
   RotateCcw,
   Shield,
@@ -28,6 +29,7 @@ import {
   DetailsStep,
   EquipmentStep,
 } from '@/components/wizard/steps/EquipmentAndDetailsStep';
+import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
 
 const STEP_LABELS: Record<CreationStepId, string> = {
   legacy: 'Legado',
@@ -75,6 +77,7 @@ export function WizardPage() {
   const [evalLoading, setEvalLoading] = useState(true);
   const [evalError, setEvalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [sidebarArtTab, setSidebarArtTab] = useState<'legacy' | 'curse'>('legacy');
 
   useEffect(() => {
     const targetId = campaignIdParam ?? wizardDraft?.campaignId;
@@ -153,9 +156,32 @@ export function WizardPage() {
   const isLastStep = currentIdx === steps.length - 1;
   const preview = evaluation?.preview ?? null;
 
-  const legacyName = state.legacyId
-    ? dataRegistry.getLegacyById(state.legacyId)?.name
-    : '—';
+  const selectedLegacy = state.legacyId
+    ? dataRegistry.getLegacyById(state.legacyId)
+    : undefined;
+  const selectedCurse = state.curseId
+    ? dataRegistry.getCurseById(state.curseId)
+    : undefined;
+
+  useEffect(() => {
+    if (!selectedCurse && sidebarArtTab === 'curse') {
+      setSidebarArtTab('legacy');
+    }
+  }, [selectedCurse, sidebarArtTab]);
+
+  useEffect(() => {
+    if (state.curseId) {
+      setSidebarArtTab('curse');
+    }
+  }, [state.curseId]);
+
+  useEffect(() => {
+    if (state.legacyId) {
+      setSidebarArtTab('legacy');
+    }
+  }, [state.legacyId, state.heritageId]);
+
+  const legacyName = selectedLegacy?.name ?? '—';
   const className = state.classId
     ? dataRegistry.getClassById(state.classId)?.name
     : '—';
@@ -353,6 +379,63 @@ export function WizardPage() {
 
         {/* Preview em Tempo Real (calculado pelo backend) */}
         <aside className="lg:col-span-4 rounded-lg border border-border bg-surface p-5 space-y-4 lg:sticky lg:top-20">
+          {currentStep === 'legacy' && (
+            <div className="hidden lg:block space-y-2">
+              {selectedLegacy && selectedCurse && (
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-surface-elevated border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarArtTab('legacy')}
+                    className={`py-1 px-2 rounded text-[11px] font-semibold transition cursor-pointer ${
+                      sidebarArtTab === 'legacy'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    Legado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarArtTab('curse')}
+                    className={`py-1 px-2 rounded text-[11px] font-semibold transition cursor-pointer ${
+                      sidebarArtTab === 'curse'
+                        ? 'bg-danger/85 text-white'
+                        : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    Maldição
+                  </button>
+                </div>
+              )}
+
+              {sidebarArtTab === 'curse' && selectedCurse ? (
+                <ReferenceArtViewer
+                  artworks={selectedCurse.referenceArt}
+                  title={selectedCurse.name}
+                  subtitle="Referência Visual · Maldição"
+                  variant="sidebar"
+                  accentTone="danger"
+                />
+              ) : selectedLegacy ? (
+                <ReferenceArtViewer
+                  artworks={selectedLegacy.referenceArt}
+                  title={selectedLegacy.name}
+                  subtitle="Referência Visual · Legado"
+                  activeHeritageId={state.heritageId}
+                  variant="sidebar"
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed border-border bg-surface-elevated/40 h-52 p-4 flex flex-col items-center justify-center text-center gap-2">
+                  <ImageIcon className="w-6 h-6 text-muted/80" />
+                  <p className="text-xs text-muted max-w-[210px]">
+                    Selecione um <strong className="text-foreground">Legado</strong> ao lado
+                    para visualizar a arte de referência.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="border-b border-border pb-3">
             <div className="flex items-center justify-between">
               <p className="text-[11px] uppercase tracking-widest text-accent font-semibold">

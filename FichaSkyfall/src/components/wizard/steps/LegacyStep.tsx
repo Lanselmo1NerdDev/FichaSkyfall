@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Sparkles } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
+import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
 import type { CampaignRestrictions, CreationWizardState } from '@/types';
 
 interface Props {
@@ -80,6 +81,17 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
       {/* Melancolia + Herança */}
       {selectedLegacy && (
         <div className="space-y-4">
+          {/* Referência visual inline em telas menores (no desktop aparece na sidebar fixa) */}
+          <div className="lg:hidden">
+            <ReferenceArtViewer
+              artworks={selectedLegacy.referenceArt}
+              title={selectedLegacy.name}
+              subtitle="Referência Visual · Legado"
+              activeHeritageId={state.heritageId}
+              variant="inline"
+            />
+          </div>
+
           <div className="rounded-lg border border-accent/40 bg-accent/5 p-4 space-y-1">
             <div className="flex items-center gap-2 text-accent font-semibold text-sm">
               <Sparkles className="w-4 h-4" />
@@ -167,6 +179,18 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
             );
           })}
         </div>
+
+        {selectedCurse && (
+          <div className="lg:hidden pt-2">
+            <ReferenceArtViewer
+              artworks={selectedCurse.referenceArt}
+              title={selectedCurse.name}
+              subtitle="Referência Visual · Maldição"
+              variant="inline"
+              accentTone="danger"
+            />
+          </div>
+        )}
       </div>
 
       {/* Talento de Legado / Maldição */}

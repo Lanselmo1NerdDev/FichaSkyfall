@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
+import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
 import type {
   ActionExecution,
   EquipmentCategory,
@@ -394,6 +395,15 @@ export function EncyclopediaPage() {
                 </span>
               </div>
 
+              {legacy.referenceArt && legacy.referenceArt.length > 0 && (
+                <ReferenceArtViewer
+                  artworks={legacy.referenceArt}
+                  title={legacy.name}
+                  subtitle="Referência Visual"
+                  variant="encyclopedia"
+                />
+              )}
+
               <p className="text-sm text-foreground/90">{legacy.summary}</p>
 
               <div className="rounded-md bg-primary/10 border border-primary/30 p-3 space-y-1">
@@ -475,6 +485,17 @@ export function EncyclopediaPage() {
               <h2 className="font-display text-xl font-bold text-danger">
                 {curse.name}
               </h2>
+
+              {curse.referenceArt && curse.referenceArt.length > 0 && (
+                <ReferenceArtViewer
+                  artworks={curse.referenceArt}
+                  title={curse.name}
+                  subtitle="Referência Visual · Maldição"
+                  variant="encyclopedia"
+                  accentTone="danger"
+                />
+              )}
+
               <p className="text-sm text-foreground/90">{curse.summary}</p>
               <div className="rounded-md bg-danger/10 border border-danger/30 p-3 text-xs">
                 <strong className="text-danger">Maldição: </strong>

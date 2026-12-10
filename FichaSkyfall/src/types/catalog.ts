@@ -92,6 +92,14 @@ export interface HeritageDefinition {
   packId?: ContentPackId;
 }
 
+export interface ReferenceArt {
+  src: string;
+  alt: string;
+  caption?: string;
+  heritageId?: string;
+  objectPosition?: string;
+}
+
 export interface LegacyDefinition {
   id: string;
   name: string;
@@ -108,6 +116,7 @@ export interface LegacyDefinition {
   traits: AbilityBlock[];
   heritages: HeritageDefinition[];
   talents: TalentDefinition[];
+  referenceArt?: ReferenceArt[];
   sheetBonuses?: SheetBonus[];
   sheetActions?: SheetAction[];
 }
@@ -120,6 +129,7 @@ export interface CurseDefinition {
   curseDrawback: string;
   traits: AbilityBlock[];
   talents: TalentDefinition[];
+  referenceArt?: ReferenceArt[];
   sheetBonuses?: SheetBonus[];
   sheetActions?: SheetAction[];
 }

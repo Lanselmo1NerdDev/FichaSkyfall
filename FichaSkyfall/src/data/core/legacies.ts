@@ -1,6 +1,7 @@
 import type { LegacyDefinition } from '@/types';
+import { LEGACY_REFERENCE_ART } from './referenceArt';
 
-export const CORE_LEGACIES: readonly LegacyDefinition[] = [
+const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
   {
     id: 'anuro',
     name: 'Anuro',
@@ -834,3 +835,10 @@ export const CORE_LEGACIES: readonly LegacyDefinition[] = [
     ],
   },
 ] as const;
+
+export const CORE_LEGACIES: readonly LegacyDefinition[] = RAW_CORE_LEGACIES.map(
+  (legacy) => ({
+    ...legacy,
+    referenceArt: LEGACY_REFERENCE_ART[legacy.id],
+  })
+);
