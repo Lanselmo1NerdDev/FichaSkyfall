@@ -3,7 +3,8 @@ import {
   fetchUserProfile,
   getCurrentSession,
   isSupabaseConfigured,
-  signInWithMagicLink,
+  sendPasswordReset,
+  signInWithGoogle as signInWithGoogleService,
   signInWithPassword,
   signOut,
   signUpWithEmail,
@@ -25,7 +26,8 @@ interface AuthStoreState {
     password: string,
     displayName: string
   ) => Promise<{ needsEmailConfirmation: boolean }>;
-  sendMagicLink: (email: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   changeDisplayName: (displayName: string) => Promise<void>;
   clearError: () => void;
@@ -106,14 +108,29 @@ export const useAuthStore = create<AuthStoreState>()((set) => ({
     }
   },
 
-  sendMagicLink: async (email) => {
+  signInWithGoogle: async () => {
     set({ loading: true, error: null });
     try {
-      await signInWithMagicLink(email);
+      await signInWithGoogleService();
       set({ loading: false });
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Erro ao enviar link mágico.';
+        err instanceof Error ? err.message : 'Erro ao entrar com Google.';
+      set({ loading: false, error: msg });
+      throw err;
+    }
+  },
+
+  resetPassword: async (email) => {
+    set({ loading: true, error: null });
+    try {
+      await sendPasswordReset(email);
+      set({ loading: false });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Erro ao enviar link de recuperação.';
       set({ loading: false, error: msg });
       throw err;
     }

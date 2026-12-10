@@ -5,14 +5,22 @@ export interface AuthUserProfile {
   id: string;
   email: string;
   displayName: string;
+  avatarUrl?: string;
 }
 
 export async function fetchUserProfile(user: User): Promise<AuthUserProfile> {
   const client = getSupabaseClient();
   let displayName =
     (user.user_metadata?.display_name as string | undefined)?.trim() ||
+    (user.user_metadata?.full_name as string | undefined)?.trim() ||
+    (user.user_metadata?.name as string | undefined)?.trim() ||
     user.email?.split('@')[0] ||
     'Aventureiro';
+
+  const avatarUrl =
+    (user.user_metadata?.avatar_url as string | undefined)?.trim() ||
+    (user.user_metadata?.picture as string | undefined)?.trim() ||
+    undefined;
 
   if (client) {
     const { data } = await client
@@ -29,6 +37,7 @@ export async function fetchUserProfile(user: User): Promise<AuthUserProfile> {
     id: user.id,
     email: user.email ?? '',
     displayName,
+    avatarUrl,
   };
 }
 
@@ -74,13 +83,25 @@ export async function signUpWithEmail(
   };
 }
 
-export async function signInWithMagicLink(email: string): Promise<void> {
+export async function signInWithGoogle(): Promise<void> {
   const client = requireSupabaseClient();
-  const { error } = await client.auth.signInWithOtp({
-    email: email.trim(),
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname === '/' ? '' : window.location.pathname}`
+      : undefined;
+  const { error } = await client.auth.signInWithOAuth({
+    provider: 'google',
     options: {
-      emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+      redirectTo,
     },
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
   });
   if (error) throw new Error(error.message);
 }

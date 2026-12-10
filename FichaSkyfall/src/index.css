@@ -11,6 +11,8 @@
   --color-border: #3a2428;
   --color-foreground: #f5ebe6;
   --color-muted: #a6928b;
+  --color-danger: #ef4444;
+  --color-link: #d4af37;
 
   --font-display: "Cinzel", Georgia, serif;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
@@ -32,6 +34,8 @@
   --color-border: #d8c7be;
   --color-foreground: #1e1314;
   --color-muted: #66514d;
+  --color-danger: #dc2626;
+  --color-link: #7c242e;
 }
 
 body {
