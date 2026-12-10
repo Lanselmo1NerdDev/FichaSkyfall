@@ -1,0 +1,9 @@
+{
+  "name": "fichaskyfall-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-06-01",
+  "vars": {
+    "NODE_ENV": "production",
+    "CORS_ORIGINS": "https://fichaskyfall.workers.dev,http://localhost:5173"
+  }
+}

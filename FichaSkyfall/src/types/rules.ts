@@ -1,0 +1,168 @@
+import type {
+  AttributeGenerationMethod,
+  AttributeKey,
+  AttributeRecord,
+  ClassId,
+  ContentPackId,
+  InventoryItem,
+  OccultistTraditionId,
+  SkillId,
+  SkyfallSheet,
+  SpellcastingAttributeKey,
+  SpellLayer,
+  TalentDefinition,
+} from './index';
+
+export type StoredSkyfallSheet = Omit<SkyfallSheet, 'computed' | 'appliedBonuses'> & {
+  __stripped__: true;
+};
+
+export interface ValidationIssue {
+  field: string;
+  code: string;
+  message: string;
+  severity: 'error' | 'warning';
+}
+
+export interface SheetValidationResult {
+  valid: boolean;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+}
+
+export interface SheetSummaryPayload {
+  name: string;
+  status: 'draft' | 'complete';
+  level: number;
+  legacyName: string;
+  classLabel: string;
+  pathLabel: string;
+  hpCurrent: number;
+  hpMax: number;
+  epCurrent: number;
+  epMax: number;
+  playerName?: string;
+}
+
+export type CreationStepId =
+  | 'legacy'
+  | 'background'
+  | 'class'
+  | 'attributes'
+  | 'spells'
+  | 'equipment'
+  | 'details';
+
+export interface CreationWizardState {
+  campaignId?: string;
+  enabledPacks?: ContentPackId[];
+  legacyId?: string;
+  heritageId?: string;
+  legacyTalentId?: string;
+  curseId?: string;
+  backgroundId?: string;
+  backgroundSkillChoices?: SkillId[];
+  backgroundAptitudeChoices?: string[];
+  backgroundLanguages?: string[];
+  classId?: ClassId;
+  classProtectionChoices?: AttributeKey[];
+  classSkillChoices?: SkillId[];
+  fightingStyleId?: string;
+  specialtyId?: string;
+  occultistTradition?: OccultistTraditionId;
+  spellcastingAttribute?: SpellcastingAttributeKey;
+  attributeMethod: AttributeGenerationMethod;
+  baseAttributes: AttributeRecord;
+  fixedBonusAttribute?: AttributeKey;
+  intBonusSkillChoices?: SkillId[];
+  intBonusTrickChoices?: string[];
+  initialTrickIds?: string[];
+  initialSpellIds?: string[];
+  initialInventory?: InventoryItem[];
+  initialTrocados?: number;
+  name?: string;
+  pronouns?: string;
+  playerName?: string;
+  motivation?: string;
+  presentationPhrase?: string;
+}
+
+export interface WizardEvaluationResult {
+  steps: CreationStepId[];
+  stepStatuses: Record<CreationStepId, boolean>;
+  canFinish: boolean;
+  fixedAttributesValidation: { valid: boolean; reason?: string };
+  intBonusAllowed: number;
+  maxVolume: number;
+  usedVolume: number;
+  occultistSpellsExpected: { total: number; tricks: number } | null;
+  preview: SkyfallSheet;
+}
+
+export interface LevelUpRequirements {
+  nextCharacterLevel: number;
+  chosenClassId: ClassId;
+  nextClassLevel: number;
+  canMulticlass: boolean;
+  isFirstLevelInMulticlass: boolean;
+  needsPathSelection: boolean;
+  grantsExpandedTalent: boolean;
+  needsAdvancedOrSecondPath: boolean;
+  needsTalentSelection: boolean;
+  grantsHeroiAvancadoAttr: boolean;
+  newSpellsCount: number;
+  newTricksCount: number;
+  maxSpellLayerAvailable?: SpellLayer;
+  needsOccultistSetup: boolean;
+}
+
+export interface LevelUpSelection {
+  classId: ClassId;
+  hpGainMethod: 'fixed' | 'roll';
+  hpRollValue?: number;
+  chosenPathId?: string;
+  advancedPathId?: string;
+  heroiAvancadoAttribute?: AttributeKey;
+  chosenTalentId?: string;
+  talentAttributeIncrease?: AttributeKey;
+  learnedSpellIds?: string[];
+  learnedTrickIds?: string[];
+  forgottenSpellId?: string;
+  forgottenTrickId?: string;
+  occultistTradition?: OccultistTraditionId;
+  spellcastingAttribute?: SpellcastingAttributeKey;
+  multiclassSkillChoice?: string;
+}
+
+export interface LevelUpOptionsResult {
+  requirements: LevelUpRequirements;
+  eligibleTalents: TalentDefinition[];
+  availablePaths: Array<{
+    id: string;
+    name: string;
+    category: string;
+    summary: string;
+  }>;
+}
+
+export interface ShortRestResult {
+  sheet: SkyfallSheet;
+  hpRecovered: number;
+  epRecovered: number;
+  hitDiceSpent: number;
+  hitDiceRolls: number[];
+  warning?: string;
+}
+
+export interface LongRestResult {
+  sheet: SkyfallSheet;
+  hpRecovered: number;
+  epRecovered: number;
+  hitDiceRecovered: number;
+}
+
+export interface AttributePoolResult {
+  rawTotals: number[];
+  modifiers: number[];
+  rerollsPerformed: number;
+}

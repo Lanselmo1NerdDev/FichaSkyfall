@@ -4,3 +4,4 @@ export * from './catalog';
 export * from './sheet';
 export * from './dice';
 export * from './campaign';
+export * from './rules';

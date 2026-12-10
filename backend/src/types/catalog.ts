@@ -1,0 +1,289 @@
+import type { AttributeKey, SpellcastingAttributeKey } from './attributes';
+import type { SkillId } from './skills';
+import type { SheetAction, SheetBonus, Requirement } from './sheet';
+
+export type ContentPackId = 'core' | 'sangue-macabro' | 'codinome-ampulheta';
+
+export type CreatureSize =
+  | 'Minúsculo'
+  | 'Pequeno'
+  | 'Médio'
+  | 'Grande'
+  | 'Enorme'
+  | 'Colossal';
+
+export type ActionExecution =
+  | 'acao'
+  | 'acao_bonus'
+  | 'reacao'
+  | 'acao_livre'
+  | 'especial'
+  | 'passiva';
+
+export type DamageType =
+  | 'Ácido'
+  | 'Contundente'
+  | 'Cortante'
+  | 'Elétrico'
+  | 'Energético'
+  | 'Especial'
+  | 'Gélido'
+  | 'Ígneo'
+  | 'Necrótico'
+  | 'Perfurante'
+  | 'Psíquico'
+  | 'Radiante'
+  | 'Sônico'
+  | 'Venenoso';
+
+export interface AbilityModification {
+  costLabel: string; // Ex: "+1 PE", "+0 PE", "1 Catarse"
+  kind: 'ADICIONA' | 'MUDA' | 'REMOVE' | 'AMPLIAR';
+  amplifyThreshold?: number;
+  text: string;
+}
+
+export interface AbilityBlock {
+  id: string;
+  name: string;
+  execution: ActionExecution;
+  epCost?: number;
+  repeatableCost?: boolean; // Ícone T (1 PE, +1 por uso na cena)
+  descriptors: string[];
+  range?: string;
+  target?: string;
+  duration?: string;
+  attack?: string;
+  trigger?: string;
+  hit?: string;
+  miss?: string;
+  effect?: string;
+  special?: string;
+  summary: string;
+  modifications?: AbilityModification[];
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+}
+
+export interface TalentDefinition {
+  id: string;
+  name: string;
+  sourceType: 'legacy' | 'curse' | 'class' | 'path' | 'general';
+  sourceId: string;
+  description: string;
+  requirements?: Requirement[][];
+  repeatable?: boolean;
+  ability?: AbilityBlock;
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+}
+
+export interface HeritageDefinition {
+  id: string;
+  legacyId: string;
+  name: string;
+  description: string;
+  sizeOverride?: CreatureSize;
+  displacementBonus?: number;
+  specialMovements?: Partial<Record<'natacao' | 'escalada' | 'voo' | 'escavar', number>>;
+  traits: AbilityBlock[];
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+  packId?: ContentPackId;
+}
+
+export interface LegacyDefinition {
+  id: string;
+  name: string;
+  packId: ContentPackId;
+  summary: string;
+  ageText: string;
+  size: CreatureSize | 'Pequeno ou Médio';
+  displacement: number; // metros (ex: 9)
+  melancholy: {
+    name: string;
+    quote: string;
+    description: string;
+  };
+  traits: AbilityBlock[];
+  heritages: HeritageDefinition[];
+  talents: TalentDefinition[];
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+}
+
+export interface CurseDefinition {
+  id: string;
+  name: string;
+  packId: ContentPackId;
+  summary: string;
+  curseDrawback: string;
+  traits: AbilityBlock[];
+  talents: TalentDefinition[];
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+}
+
+export interface BackgroundDefinition {
+  id: string;
+  name: string;
+  packId: ContentPackId;
+  summary: string;
+  skillChoices: {
+    pick: number;
+    options: Array<SkillId | 'aptidao_any' | 'skill_any'>;
+  };
+  languagesFixed: string[];
+  languagesPick: number;
+  initialEquipmentText: string;
+  initialCurrencyDice: string; // Ex: "3d6+10"
+  definingEvent: string;
+  feature: AbilityBlock;
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+}
+
+export type ClassId = 'combatente' | 'especialista' | 'ocultista';
+
+export type OccultistTraditionId = 'foco' | 'inata' | 'invocacao';
+
+export interface ClassLevelProgression {
+  level: number;
+  abilities: string[];
+  epTotal: number;
+  tricksKnown?: number;
+  maxSpellLayer?: SpellLayer;
+  extraNotes?: string;
+}
+
+export interface ClassDefinition {
+  id: ClassId;
+  name: string;
+  packId: ContentPackId;
+  summary: string;
+  hitDie: 6 | 8 | 10;
+  initialHpBase: number; // 10, 8, 6
+  hpPerLevelFixed: number; // 6, 5, 4
+  epPerLevel: number; // 3
+  armorProficiencies: string[];
+  weaponProficiencies: string[];
+  protectionProficiencies: {
+    fixed: AttributeKey[];
+    chooseFrom?: AttributeKey[];
+    chooseCount: number;
+    usesSpellcastingAttr?: boolean;
+  };
+  skillProficiencies: {
+    fixed: SkillId[];
+    mandatoryChooseFrom?: SkillId[];
+    mandatoryCount?: number;
+    chooseFrom: SkillId[] | 'all';
+    chooseCount: number;
+    canSwapForWeaponOrArmor: boolean;
+  };
+  aptitudesAndLanguagesText: string;
+  initialEquipmentOptions: string[];
+  initialCurrencyDice: string;
+  multiclassFirstLevelBenefit: string;
+  progression: ClassLevelProgression[];
+  abilities: AbilityBlock[];
+  talents: TalentDefinition[];
+  subChoices?: {
+    label: string;
+    options: AbilityBlock[];
+  };
+}
+
+export type PathCategory = 'especializada' | 'guerra' | 'mistica';
+
+export interface PathDefinition {
+  id: string;
+  name: string;
+  category: PathCategory;
+  packId: ContentPackId;
+  summary: string;
+  initialFeatures: AbilityBlock[];
+  advancedFeatures: AbilityBlock[];
+  talents: TalentDefinition[];
+  sheetBonuses?: SheetBonus[];
+  sheetActions?: SheetAction[];
+}
+
+export interface DeityDefinition {
+  id: string;
+  name: string;
+  packId: ContentPackId;
+  rites: string;
+  holySymbol: string;
+  dogmas: string[];
+  atonement: string;
+  blessings: string[];
+  channelDivinity: string;
+}
+
+export type SpellLayer = 'truque' | 'superficial' | 'rasa' | 'profunda';
+export type SpellType = 'ofensivo' | 'controle' | 'utilitario';
+
+export interface SpellDefinition {
+  id: string;
+  name: string;
+  layer: SpellLayer;
+  type: SpellType;
+  packId: ContentPackId;
+  epCost: number;
+  execution: ActionExecution;
+  range: string;
+  target?: string;
+  duration: string;
+  components: string;
+  descriptors: string[];
+  description: string;
+  modifications?: AbilityModification[];
+  recommendedAttribute?: SpellcastingAttributeKey;
+}
+
+export type EquipmentCategory =
+  | 'arma_simples'
+  | 'arma_marcial'
+  | 'arma_fogo'
+  | 'arma_regional'
+  | 'armadura_leve'
+  | 'armadura_pesada'
+  | 'escudo'
+  | 'vestimenta'
+  | 'item_geral'
+  | 'consumivel'
+  | 'magitec';
+
+export type ClothingSlot = 'cabeca' | 'torso' | 'maos' | 'pes' | 'joia';
+
+export interface EquipmentItemDefinition {
+  id: string;
+  name: string;
+  category: EquipmentCategory;
+  packId: ContentPackId;
+  priceTrocados: number;
+  volume: number;
+  descriptors: string[];
+  // Armas
+  hands?: 1 | 2;
+  damage?: string;
+  damageType?: DamageType;
+  range?: string;
+  isRanged?: boolean;
+  // Armaduras e Escudos
+  damageReduction?: number;
+  // Vestimentas
+  clothingSlot?: ClothingSlot;
+  // Sigilos / Fragmentos
+  arcaneFragments?: number;
+  description?: string;
+  sheetBonuses?: SheetBonus[];
+}
+
+export interface ConditionDefinition {
+  id: string;
+  name: string;
+  description: string;
+  sheetBonuses?: SheetBonus[];
+}

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import { CORE_SKILLS, SKILLS_BY_ID, STANDARD_APTITUDES } from '@/data/skills';
-import type { CreationWizardState } from '@/engine';
-import type { SkillId } from '@/types';
+import type { CreationWizardState, SkillId } from '@/types';
 
 interface Props {
   state: CreationWizardState;

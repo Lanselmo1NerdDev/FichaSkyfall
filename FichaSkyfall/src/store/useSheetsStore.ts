@@ -1,18 +1,15 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { SkyfallSheet } from '@/types';
-import {
-  assertSafeToSave,
-  recalculateSheet,
-  rehydrateSheet,
-  stripSheetForStorage,
-  type CreationWizardState,
-  type StoredSkyfallSheet,
-} from '@/engine';
+import type {
+  CreationWizardState,
+  SkyfallSheet,
+  StoredSkyfallSheet,
+} from '@/types';
 import {
   deleteCloudSheet,
   fetchMyCloudSheets,
   isSupabaseConfigured,
+  rulesApi,
   upsertCloudSheet,
 } from '@/services';
 
@@ -20,17 +17,21 @@ export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 interface SheetsStoreState {
   sheets: Record<string, StoredSkyfallSheet>;
+  computedCache: Record<string, SkyfallSheet>;
   cloudSyncedIds: Record<string, string>; // sheetId -> last synced updatedAt ISO
   syncStatus: CloudSyncStatus;
   syncError: string | null;
+  engineLoading: boolean;
+  engineError: string | null;
   activeSheetId: string | null;
   wizardDraft: CreationWizardState | null;
   wizardDraftStep: number;
-  saveSheet: (sheet: SkyfallSheet) => SkyfallSheet;
+  rehydrateAllSheets: () => Promise<void>;
+  saveSheet: (sheet: SkyfallSheet) => Promise<SkyfallSheet>;
   getSheet: (id: string) => SkyfallSheet | undefined;
   listSheets: () => SkyfallSheet[];
   deleteSheet: (id: string, options?: { alsoDeleteCloud?: boolean }) => void;
-  duplicateSheet: (id: string) => SkyfallSheet | undefined;
+  duplicateSheet: (id: string) => Promise<SkyfallSheet | undefined>;
   setActiveSheetId: (id: string | null) => void;
   setWizardDraft: (draft: CreationWizardState | null, step?: number) => void;
   clearWizardDraft: () => void;
@@ -46,54 +47,98 @@ export const useSheetsStore = create<SheetsStoreState>()(
   persist(
     (set, get) => ({
       sheets: {},
+      computedCache: {},
       cloudSyncedIds: {},
       syncStatus: 'idle',
       syncError: null,
+      engineLoading: false,
+      engineError: null,
       activeSheetId: null,
       wizardDraft: null,
       wizardDraftStep: 0,
 
-      saveSheet: (sheet) => {
-        const recalculated = recalculateSheet({
-          ...sheet,
-          updatedAt: new Date().toISOString(),
-        });
-        const stripped = stripSheetForStorage(recalculated);
-        const baseline = get().sheets[sheet.id];
-        if (baseline) {
-          assertSafeToSave(baseline, stripped);
+      rehydrateAllSheets: async () => {
+        const storedList = Object.values(get().sheets);
+        if (storedList.length === 0) return;
+        set({ engineLoading: true, engineError: null });
+        try {
+          const hydrated = await rulesApi.rehydrateBatch(storedList);
+          const nextCache: Record<string, SkyfallSheet> = {};
+          for (const sheet of hydrated) {
+            nextCache[sheet.id] = sheet;
+          }
+          set({ computedCache: nextCache, engineLoading: false });
+        } catch (err) {
+          set({
+            engineLoading: false,
+            engineError:
+              err instanceof Error
+                ? err.message
+                : 'Erro ao reidratar fichas no backend.',
+          });
         }
-        set((state) => ({
-          sheets: {
-            ...state.sheets,
-            [sheet.id]: stripped,
-          },
-          activeSheetId: sheet.id,
-        }));
-        return recalculated;
+      },
+
+      saveSheet: async (sheet) => {
+        const baseline = get().sheets[sheet.id];
+        set({ engineLoading: true, engineError: null });
+        try {
+          const { sheet: recalculated, stored } =
+            await rulesApi.validateAndSaveSheet(
+              {
+                ...sheet,
+                updatedAt: new Date().toISOString(),
+              },
+              baseline
+            );
+
+          set((state) => ({
+            sheets: {
+              ...state.sheets,
+              [recalculated.id]: stored,
+            },
+            computedCache: {
+              ...state.computedCache,
+              [recalculated.id]: recalculated,
+            },
+            activeSheetId: recalculated.id,
+            engineLoading: false,
+          }));
+          return recalculated;
+        } catch (err) {
+          set({
+            engineLoading: false,
+            engineError:
+              err instanceof Error
+                ? err.message
+                : 'Erro ao calcular e salvar a ficha no backend.',
+          });
+          throw err;
+        }
       },
 
       getSheet: (id) => {
-        const stored = get().sheets[id];
-        if (!stored) return undefined;
-        return rehydrateSheet(stored);
+        return get().computedCache[id];
       },
 
       listSheets: () => {
-        return Object.values(get().sheets)
-          .map((stored) => rehydrateSheet(stored))
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        return Object.values(get().computedCache).sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt)
+        );
       },
 
       deleteSheet: (id, options) => {
         const wasCloud = Boolean(get().cloudSyncedIds[id]);
         set((state) => {
-          const next = { ...state.sheets };
-          delete next[id];
+          const nextSheets = { ...state.sheets };
+          delete nextSheets[id];
+          const nextCache = { ...state.computedCache };
+          delete nextCache[id];
           const nextSynced = { ...state.cloudSyncedIds };
           delete nextSynced[id];
           return {
-            sheets: next,
+            sheets: nextSheets,
+            computedCache: nextCache,
             cloudSyncedIds: nextSynced,
             activeSheetId: state.activeSheetId === id ? null : state.activeSheetId,
           };
@@ -105,7 +150,7 @@ export const useSheetsStore = create<SheetsStoreState>()(
         }
       },
 
-      duplicateSheet: (id) => {
+      duplicateSheet: async (id) => {
         const original = get().getSheet(id);
         if (!original) return undefined;
         const now = new Date().toISOString();
@@ -193,25 +238,27 @@ export const useSheetsStore = create<SheetsStoreState>()(
         if (!isSupabaseConfigured()) return 0;
         set({ syncStatus: 'syncing', syncError: null });
         try {
-          const remoteSheets = await fetchMyCloudSheets();
+          const remoteRecords = await fetchMyCloudSheets();
           set((state) => {
             const nextSheets = { ...state.sheets };
+            const nextCache = { ...state.computedCache };
             const nextSynced = { ...state.cloudSyncedIds };
-            for (const remote of remoteSheets) {
-              const local = nextSheets[remote.id];
-              // Merge seguro: mantém a versão mais recente pelo timestamp updatedAt
-              if (!local || remote.updatedAt >= local.updatedAt) {
-                nextSheets[remote.id] = stripSheetForStorage(remote);
+            for (const record of remoteRecords) {
+              const local = nextSheets[record.sheet.id];
+              if (!local || record.sheet.updatedAt >= local.updatedAt) {
+                nextSheets[record.sheet.id] = record.stored;
+                nextCache[record.sheet.id] = record.sheet;
               }
-              nextSynced[remote.id] = remote.updatedAt;
+              nextSynced[record.sheet.id] = record.sheet.updatedAt;
             }
             return {
               sheets: nextSheets,
+              computedCache: nextCache,
               cloudSyncedIds: nextSynced,
               syncStatus: 'synced',
             };
           });
-          return remoteSheets.length;
+          return remoteRecords.length;
         } catch (err) {
           set({
             syncStatus: 'error',
@@ -228,6 +275,7 @@ export const useSheetsStore = create<SheetsStoreState>()(
       name: 'ficha-skyfall-storage-v1',
       partialize: (state) => ({
         sheets: state.sheets,
+        computedCache: state.computedCache,
         cloudSyncedIds: state.cloudSyncedIds,
         wizardDraft: state.wizardDraft,
         wizardDraftStep: state.wizardDraftStep,

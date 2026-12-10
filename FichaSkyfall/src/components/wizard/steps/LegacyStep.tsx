@@ -1,7 +1,6 @@
 import { AlertTriangle, Check, Sparkles } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
-import type { CreationWizardState } from '@/engine';
-import type { CampaignRestrictions } from '@/types';
+import type { CampaignRestrictions, CreationWizardState } from '@/types';
 
 interface Props {
   state: CreationWizardState;

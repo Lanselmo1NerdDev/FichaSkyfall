@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, RotateCcw, Shield } from 'lucide-react';
-import type { Campaign } from '@/types';
 import {
-  buildInitialSheet,
-  getCreationSteps,
-  isCreationStepComplete,
-  type CreationStepId,
-  type CreationWizardState,
-} from '@/engine';
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  RotateCcw,
+  Shield,
+} from 'lucide-react';
+import type {
+  Campaign,
+  CreationStepId,
+  CreationWizardState,
+  WizardEvaluationResult,
+} from '@/types';
 import { dataRegistry } from '@/data/registry';
-import { getCampaignById, isSupabaseConfigured } from '@/services';
+import { getCampaignById, isSupabaseConfigured, rulesApi } from '@/services';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import { LegacyStep } from '@/components/wizard/steps/LegacyStep';
@@ -33,6 +39,15 @@ const STEP_LABELS: Record<CreationStepId, string> = {
   details: 'Detalhes',
 };
 
+const DEFAULT_STEPS: CreationStepId[] = [
+  'legacy',
+  'background',
+  'class',
+  'attributes',
+  'equipment',
+  'details',
+];
+
 const INITIAL_DRAFT: CreationWizardState = {
   attributeMethod: 'fixed',
   baseAttributes: { FOR: 3, DES: 2, CON: 2, INT: 1, SAB: 0, CAR: -1 },
@@ -54,6 +69,12 @@ export function WizardPage() {
   } = useSheetsStore();
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [evaluation, setEvaluation] = useState<WizardEvaluationResult | null>(
+    null
+  );
+  const [evalLoading, setEvalLoading] = useState(true);
+  const [evalError, setEvalError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const targetId = campaignIdParam ?? wizardDraft?.campaignId;
@@ -81,7 +102,41 @@ export function WizardPage() {
     }
     return base;
   }, [wizardDraft, campaignIdParam]);
-  const steps = useMemo(() => getCreationSteps(state), [state]);
+
+  // Avaliação completa das regras do Wizard no backend (passos, validações, limites e preview)
+  useEffect(() => {
+    let cancelled = false;
+    setEvalLoading(true);
+    const timer = window.setTimeout(() => {
+      rulesApi
+        .evaluateWizard(state)
+        .then((res) => {
+          if (!cancelled) {
+            setEvaluation(res);
+            setEvalError(null);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setEvalError(
+              err instanceof Error
+                ? err.message
+                : 'Erro ao validar criação no backend.'
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setEvalLoading(false);
+        });
+    }, 60);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [state]);
+
+  const steps = evaluation?.steps ?? DEFAULT_STEPS;
   const currentIdx = Math.min(wizardDraftStep, steps.length - 1);
   const currentStep = steps[currentIdx] ?? 'legacy';
 
@@ -94,11 +149,10 @@ export function WizardPage() {
     setWizardDraft(state, Math.max(0, Math.min(steps.length - 1, idx)));
   };
 
-  const canProceed = isCreationStepComplete(currentStep, state);
+  const canProceed = Boolean(evaluation?.stepStatuses[currentStep]);
   const isLastStep = currentIdx === steps.length - 1;
+  const preview = evaluation?.preview ?? null;
 
-  // Pré-visualização em tempo real usando o motor puro!
-  const preview = useMemo(() => buildInitialSheet(state, 'preview'), [state]);
   const legacyName = state.legacyId
     ? dataRegistry.getLegacyById(state.legacyId)?.name
     : '—';
@@ -106,33 +160,45 @@ export function WizardPage() {
     ? dataRegistry.getClassById(state.classId)?.name
     : '—';
 
-  const handleFinish = () => {
-    if (!canProceed) return;
-    const sheet = buildInitialSheet(state);
-    // Auto-equipa primeira armadura/escudo/arma escolhidos para experiência imediata!
-    const firstArmor = sheet.inventory.find(
-      (i) => i.category === 'armadura_leve' || i.category === 'armadura_pesada'
-    );
-    const firstShield = sheet.inventory.find((i) => i.category === 'escudo');
-    const firstWeapon = sheet.inventory.find(
-      (i) =>
-        i.category === 'arma_simples' ||
-        i.category === 'arma_marcial' ||
-        i.category === 'arma_fogo' ||
-        i.category === 'arma_regional'
-    );
-    const saved = saveSheet({
-      ...sheet,
-      campaignId: campaign?.id ?? state.campaignId,
-      equippedArmorId: firstArmor?.instanceId,
-      equippedShieldId: firstShield?.instanceId,
-      wieldedMainHandId: firstWeapon?.instanceId,
-    });
-    if (user && (campaign?.id || state.campaignId)) {
-      void syncSheetToCloud(saved.id).catch(() => {});
+  const handleFinish = async () => {
+    if (!canProceed || submitting) return;
+    setSubmitting(true);
+    setEvalError(null);
+    try {
+      const sheet = await rulesApi.buildInitialSheet(state);
+      // Auto-equipa primeira armadura/escudo/arma escolhidos para experiência imediata
+      const firstArmor = sheet.inventory.find(
+        (i) => i.category === 'armadura_leve' || i.category === 'armadura_pesada'
+      );
+      const firstShield = sheet.inventory.find((i) => i.category === 'escudo');
+      const firstWeapon = sheet.inventory.find(
+        (i) =>
+          i.category === 'arma_simples' ||
+          i.category === 'arma_marcial' ||
+          i.category === 'arma_fogo' ||
+          i.category === 'arma_regional'
+      );
+      const saved = await saveSheet({
+        ...sheet,
+        campaignId: campaign?.id ?? state.campaignId,
+        equippedArmorId: firstArmor?.instanceId,
+        equippedShieldId: firstShield?.instanceId,
+        wieldedMainHandId: firstWeapon?.instanceId,
+      });
+      if (user && (campaign?.id || state.campaignId)) {
+        void syncSheetToCloud(saved.id).catch(() => {});
+      }
+      clearWizardDraft();
+      navigate(`/ficha/${saved.id}`);
+    } catch (err) {
+      setEvalError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao finalizar a ficha no backend.'
+      );
+    } finally {
+      setSubmitting(false);
     }
-    clearWizardDraft();
-    navigate(`/ficha/${saved.id}`);
   };
 
   return (
@@ -144,9 +210,17 @@ export function WizardPage() {
             Criando ficha para a campanha: <span>{campaign.name}</span>
           </div>
           <span className="text-muted">
-            Nível inicial da mesa: <strong className="text-foreground">{campaign.startingLevel}</strong>
+            Nível inicial da mesa:{' '}
+            <strong className="text-foreground">{campaign.startingLevel}</strong>
             {' · '}Restrições do Mestre aplicadas automaticamente.
           </span>
+        </div>
+      )}
+
+      {evalError && (
+        <div className="rounded-lg border border-red-500/40 bg-red-950/30 px-4 py-3 flex items-center gap-2 text-xs text-red-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{evalError}</span>
         </div>
       )}
 
@@ -169,7 +243,8 @@ export function WizardPage() {
 
         <div className="flex flex-wrap gap-1.5">
           {steps.map((stepId, idx) => {
-            const done = idx < currentIdx && isCreationStepComplete(stepId, state);
+            const done =
+              idx < currentIdx && Boolean(evaluation?.stepStatuses[stepId]);
             const active = idx === currentIdx;
             return (
               <button
@@ -212,13 +287,31 @@ export function WizardPage() {
             />
           )}
           {currentStep === 'attributes' && (
-            <AttributesStep state={state} onChange={updateState} />
+            <AttributesStep
+              state={state}
+              onChange={updateState}
+              fixedValidation={evaluation?.fixedAttributesValidation}
+              intBonusAllowed={evaluation?.intBonusAllowed ?? 0}
+            />
           )}
-          {currentStep === 'spells' && <SpellsStep state={state} onChange={updateState} />}
+          {currentStep === 'spells' && (
+            <SpellsStep
+              state={state}
+              onChange={updateState}
+              expectedSpells={evaluation?.occultistSpellsExpected}
+            />
+          )}
           {currentStep === 'equipment' && (
-            <EquipmentStep state={state} onChange={updateState} />
+            <EquipmentStep
+              state={state}
+              onChange={updateState}
+              maxVolume={evaluation?.maxVolume}
+              usedVolume={evaluation?.usedVolume}
+            />
           )}
-          {currentStep === 'details' && <DetailsStep state={state} onChange={updateState} />}
+          {currentStep === 'details' && (
+            <DetailsStep state={state} onChange={updateState} />
+          )}
 
           {/* Navegação inferior */}
           <div className="flex items-center justify-between gap-3 mt-8 pt-4 border-t border-border">
@@ -234,16 +327,21 @@ export function WizardPage() {
             {isLastStep ? (
               <button
                 type="button"
-                disabled={!canProceed}
-                onClick={handleFinish}
+                disabled={!canProceed || submitting || evalLoading}
+                onClick={() => void handleFinish()}
                 className="inline-flex items-center gap-2 rounded-md bg-accent text-accent-foreground px-5 py-2.5 text-sm font-bold disabled:opacity-40 hover:brightness-110 cursor-pointer"
               >
-                <CheckCircle2 className="w-4 h-4" /> Finalizar Ficha
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4" />
+                )}
+                Finalizar Ficha
               </button>
             ) : (
               <button
                 type="button"
-                disabled={!canProceed}
+                disabled={!canProceed || evalLoading}
                 onClick={() => setStepIndex(currentIdx + 1)}
                 className="inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground border border-accent/60 px-5 py-2.5 text-sm font-semibold disabled:opacity-40 hover:brightness-110 cursor-pointer"
               >
@@ -253,12 +351,17 @@ export function WizardPage() {
           </div>
         </section>
 
-        {/* Preview em Tempo Real */}
+        {/* Preview em Tempo Real (calculado pelo backend) */}
         <aside className="lg:col-span-4 rounded-lg border border-border bg-surface p-5 space-y-4 lg:sticky lg:top-20">
           <div className="border-b border-border pb-3">
-            <p className="text-[11px] uppercase tracking-widest text-accent font-semibold">
-              Pré-visualização em Tempo Real
-            </p>
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] uppercase tracking-widest text-accent font-semibold">
+                Pré-visualização em Tempo Real
+              </p>
+              {evalLoading && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+              )}
+            </div>
             <h3 className="font-display text-lg font-bold mt-0.5">
               {state.name?.trim() || 'Nova Personagem'}
             </h3>
@@ -267,67 +370,79 @@ export function WizardPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-md bg-surface-elevated border border-border p-2.5">
-              <div className="text-xl font-display font-bold text-accent">
-                {preview.computed.maxHp}
-              </div>
-              <div className="text-[10px] uppercase text-muted">PV Máx</div>
-            </div>
-            <div className="rounded-md bg-surface-elevated border border-border p-2.5">
-              <div className="text-xl font-display font-bold text-accent">
-                {preview.computed.maxEp}
-              </div>
-              <div className="text-[10px] uppercase text-muted">PE Máx</div>
-            </div>
-            <div className="rounded-md bg-surface-elevated border border-border p-2.5">
-              <div className="text-xl font-display font-bold text-accent">
-                +{preview.computed.proficiencyBonus}
-              </div>
-              <div className="text-[10px] uppercase text-muted">Prof.</div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <p className="text-[11px] uppercase tracking-wider text-muted font-semibold">
-              6 Proteções
-            </p>
-            <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
-              {(['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'] as const).map((k) => {
-                const p = preview.computed.protections[k];
-                return (
-                  <div
-                    key={k}
-                    className={`rounded border py-1.5 ${
-                      p.proficient
-                        ? 'border-accent/60 bg-primary/20'
-                        : 'border-border bg-surface-elevated'
-                    }`}
-                  >
-                    <span className="text-[10px] text-muted block">{k}</span>
-                    <span className="font-bold">{p.total}</span>
+          {preview ? (
+            <>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+                  <div className="text-xl font-display font-bold text-accent">
+                    {preview.computed.maxHp}
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                  <div className="text-[10px] uppercase text-muted">PV Máx</div>
+                </div>
+                <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+                  <div className="text-xl font-display font-bold text-accent">
+                    {preview.computed.maxEp}
+                  </div>
+                  <div className="text-[10px] uppercase text-muted">PE Máx</div>
+                </div>
+                <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+                  <div className="text-xl font-display font-bold text-accent">
+                    +{preview.computed.proficiencyBonus}
+                  </div>
+                  <div className="text-[10px] uppercase text-muted">Prof.</div>
+                </div>
+              </div>
 
-          <div className="text-xs text-muted space-y-1 pt-2 border-t border-border">
-            <div className="flex justify-between">
-              <span>Deslocamento:</span>
-              <strong className="text-foreground">{preview.computed.effectiveDisplacement} m</strong>
+              <div className="space-y-1.5">
+                <p className="text-[11px] uppercase tracking-wider text-muted font-semibold">
+                  6 Proteções
+                </p>
+                <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
+                  {(['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'] as const).map((k) => {
+                    const p = preview.computed.protections[k];
+                    return (
+                      <div
+                        key={k}
+                        className={`rounded border py-1.5 ${
+                          p.proficient
+                            ? 'border-accent/60 bg-primary/20'
+                            : 'border-border bg-surface-elevated'
+                        }`}
+                      >
+                        <span className="text-[10px] text-muted block">{k}</span>
+                        <span className="font-bold">{p.total}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="text-xs text-muted space-y-1 pt-2 border-t border-border">
+                <div className="flex justify-between">
+                  <span>Deslocamento:</span>
+                  <strong className="text-foreground">
+                    {preview.computed.effectiveDisplacement} m
+                  </strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>Limite de Volume:</span>
+                  <strong className="text-foreground">
+                    {preview.computed.usedVolume}/{preview.computed.maxVolume}
+                  </strong>
+                </div>
+                <div className="flex justify-between">
+                  <span>Fragmentação Arcana:</span>
+                  <strong className="text-foreground">
+                    {preview.computed.arcaneFragmentLimit}
+                  </strong>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="py-6 text-center text-xs text-muted">
+              Calculando pré-visualização no servidor de regras...
             </div>
-            <div className="flex justify-between">
-              <span>Limite de Volume:</span>
-              <strong className="text-foreground">
-                {preview.computed.usedVolume}/{preview.computed.maxVolume}
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span>Fragmentação Arcana:</span>
-              <strong className="text-foreground">{preview.computed.arcaneFragmentLimit}</strong>
-            </div>
-          </div>
+          )}
         </aside>
       </div>
     </div>

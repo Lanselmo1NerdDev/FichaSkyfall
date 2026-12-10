@@ -1,11 +1,11 @@
 import { Check, Shield, Sparkles, Swords } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import { CORE_SKILLS, SKILLS_BY_ID } from '@/data/skills';
-import type { CreationWizardState } from '@/engine';
 import type {
   AttributeKey,
   CampaignRestrictions,
   ClassId,
+  CreationWizardState,
   OccultistTraditionId,
   SkillId,
   SpellcastingAttributeKey,

@@ -65,20 +65,24 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
     }
   };
 
-  const spendCatharsisForTempEp = () => {
+  const spendCatharsisForTempEp = async () => {
     if (session.catharsis <= 0) return;
-    const res = roll({
-      label: 'Catarse → PE Temporários (1d6)',
-      kind: 'catharsis',
-      diceCount: 1,
-      diceSides: 6,
-      modifier: 0,
-    });
-    patchSession({
-      catharsis: session.catharsis - 1,
-      // Pontos temporários não acumulam — mantém o maior (p. 22)
-      tempEp: Math.max(session.tempEp, res.total),
-    });
+    try {
+      const res = await roll({
+        label: 'Catarse → PE Temporários (1d6)',
+        kind: 'catharsis',
+        diceCount: 1,
+        diceSides: 6,
+        modifier: 0,
+      });
+      patchSession({
+        catharsis: session.catharsis - 1,
+        // Pontos temporários não acumulam — mantém o maior (p. 22)
+        tempEp: Math.max(session.tempEp, res.total),
+      });
+    } catch {
+      // Erro exibido no estado da bandeja de dados
+    }
   };
 
   const toggleCondition = (id: string) => {

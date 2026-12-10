@@ -158,7 +158,7 @@ export function CampaignDetailPage() {
     setFeedback(null);
     try {
       const updated = await linkSheetToCampaign(sheet, campaign.id);
-      saveSheet(updated);
+      await saveSheet(updated);
       setSelectedLocalSheetId('');
       await load();
       setFeedback(`"${sheet.name}" vinculada e sincronizada com esta mesa!`);

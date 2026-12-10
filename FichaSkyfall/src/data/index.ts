@@ -5,7 +5,7 @@ export { CORE_CONDITIONS } from './conditions';
 export { CORE_LEGACIES } from './core/legacies';
 export { CORE_CURSES } from './core/curses';
 export { CORE_BACKGROUNDS } from './core/backgrounds';
-export { CORE_CLASSES, getOccultistSpellsKnown } from './core/classes';
+export { CORE_CLASSES } from './core/classes';
 export { CORE_PATHS } from './core/paths';
 export { CORE_DEITIES } from './core/deities';
 export { CORE_EQUIPMENT } from './core/equipment';

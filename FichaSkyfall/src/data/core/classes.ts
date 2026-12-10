@@ -673,17 +673,3 @@ export const CORE_CLASSES: readonly ClassDefinition[] = [
     ],
   },
 ] as const;
-
-export function getOccultistSpellsKnown(
-  tradition: 'foco' | 'inata' | 'invocacao',
-  occultistLevel: number
-): { total: number; mandatoryCreationCount: number } {
-  if (occultistLevel <= 0) return { total: 0, mandatoryCreationCount: 0 };
-  if (tradition === 'foco') {
-    return { total: 3 + (occultistLevel - 1), mandatoryCreationCount: 0 };
-  }
-  if (tradition === 'inata') {
-    return { total: 2 + Math.floor(occultistLevel / 2), mandatoryCreationCount: 0 };
-  }
-  return { total: 4 + (occultistLevel - 1), mandatoryCreationCount: 1 };
-}

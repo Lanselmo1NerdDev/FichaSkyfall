@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { dataRegistry } from '@/data/registry';
+import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
+
+describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
+  it('contém todas as entidades oficiais do Livro Básico 1.0', () => {
+    const summary = dataRegistry.getCatalogSummary();
+    expect(summary.legacies).toBe(11);
+    expect(summary.curses).toBe(4);
+    expect(summary.backgrounds).toBe(20);
+    expect(summary.classes).toBe(3);
+    expect(summary.paths).toBe(18);
+    expect(summary.deities).toBe(10);
+    expect(summary.spells).toBe(90);
+    expect(summary.equipment).toBeGreaterThanOrEqual(50);
+    expect(summary.conditions).toBeGreaterThanOrEqual(19);
+  });
+
+  it('divide as 90 magias exatamente pelas 4 camadas oficiais', () => {
+    expect(dataRegistry.getSpells('truque')).toHaveLength(18);
+    expect(dataRegistry.getSpells('superficial')).toHaveLength(36);
+    expect(dataRegistry.getSpells('rasa')).toHaveLength(24);
+    expect(dataRegistry.getSpells('profunda')).toHaveLength(12);
+  });
+
+  it('aplica restrições granulares de campanha do Mestre', () => {
+    const restricted = {
+      ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+      allowCurses: false,
+      blockedLegacyIds: ['draco', 'sanguir'],
+      blockedPathIds: ['necromante'],
+    };
+
+    expect(dataRegistry.getCurses(restricted)).toHaveLength(0);
+    expect(dataRegistry.getLegacies(restricted)).toHaveLength(9);
+    expect(dataRegistry.getPaths(restricted)).toHaveLength(17);
+  });
+
+  it('suporta registro e remoção de pacotes em runtime', () => {
+    dataRegistry.registerRuntimePack({
+      id: 'homebrew-test',
+      name: 'Pacote Teste',
+      legacies: [
+        {
+          id: 'herculen',
+          name: 'Herculen',
+          packId: 'core',
+          summary: 'Teste',
+          ageText: '20 anéis',
+          size: 'Médio',
+          displacement: 9,
+          melancholy: { name: 'Teste', quote: '...', description: '...' },
+          traits: [],
+          heritages: [],
+          talents: [],
+        },
+      ],
+    });
+    expect(dataRegistry.getLegacyById('herculen')?.name).toBe('Herculen');
+    dataRegistry.unregisterRuntimePack('homebrew-test');
+    expect(dataRegistry.getLegacyById('herculen')).toBeUndefined();
+  });
+});

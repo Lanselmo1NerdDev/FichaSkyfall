@@ -1,11 +1,13 @@
 import type { SkyfallSheet } from '@/types';
 import { recalculateSheet } from './recalculateSheet';
+import type { RngFn } from './dice';
 
 export interface ShortRestResult {
   sheet: SkyfallSheet;
   hpRecovered: number;
   epRecovered: number;
   hitDiceSpent: number;
+  hitDiceRolls: number[];
   warning?: string;
 }
 
@@ -14,6 +16,12 @@ export interface LongRestResult {
   hpRecovered: number;
   epRecovered: number;
   hitDiceRecovered: number;
+}
+
+function getPrimaryHitDie(sheet: SkyfallSheet): number {
+  if (sheet.computed.hitDiceByClass.combatente.count > 0) return 10;
+  if (sheet.computed.hitDiceByClass.especialista.count > 0) return 8;
+  return 6;
 }
 
 /**
@@ -26,7 +34,8 @@ export interface LongRestResult {
 export function applyShortRest(
   sheet: SkyfallSheet,
   hitDiceToSpend: number,
-  rolledHitDiceValues?: readonly number[]
+  rolledHitDiceValues?: readonly number[],
+  rng: RngFn = Math.random
 ): ShortRestResult {
   const recalculated = recalculateSheet(sheet);
   if (recalculated.session.shortRestsSinceLong >= 2) {
@@ -35,7 +44,9 @@ export function applyShortRest(
       hpRecovered: 0,
       epRecovered: 0,
       hitDiceSpent: 0,
-      warning: 'Limite de 2 descansos curtos atingido. É necessário realizar um Descanso Longo.',
+      hitDiceRolls: [],
+      warning:
+        'Limite de 2 descansos curtos atingido. É necessário realizar um Descanso Longo.',
     };
   }
 
@@ -44,12 +55,19 @@ export function applyShortRest(
     0,
     recalculated.computed.totalHitDice - recalculated.session.hitDiceUsed
   );
-  const actualSpent = Math.max(0, Math.min(hitDiceToSpend, prof, availableHitDice));
+  const actualSpent = Math.max(
+    0,
+    Math.min(hitDiceToSpend, prof, availableHitDice)
+  );
   const con = recalculated.computed.effectiveAttributes.CON;
+  const primaryDie = getPrimaryHitDie(recalculated);
 
   let hpGain = 0;
+  const hitDiceRolls: number[] = [];
   for (let i = 0; i < actualSpent; i += 1) {
-    const roll = rolledHitDiceValues?.[i] ?? 5;
+    const roll =
+      rolledHitDiceValues?.[i] ?? Math.floor(rng() * primaryDie) + 1;
+    hitDiceRolls.push(roll);
     hpGain += Math.max(1, roll + con);
   }
 
@@ -82,6 +100,7 @@ export function applyShortRest(
     hpRecovered: newHp - recalculated.session.currentHp,
     epRecovered: newEp - recalculated.session.currentEp,
     hitDiceSpent: actualSpent,
+    hitDiceRolls,
   };
 }
 

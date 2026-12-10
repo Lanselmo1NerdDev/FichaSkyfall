@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Dices, RefreshCw, Sparkles } from 'lucide-react';
-import {
-  getIntBonusChoices,
-  rollAttributePool,
-  validateFixedAttributes,
-  type CreationWizardState,
-} from '@/engine';
+import { Dices, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { CORE_SKILLS } from '@/data/skills';
 import { dataRegistry } from '@/data/registry';
-import type { AttributeGenerationMethod, AttributeKey, SkillId } from '@/types';
+import { rulesApi } from '@/services';
+import type {
+  AttributeGenerationMethod,
+  AttributeKey,
+  CreationWizardState,
+  SkillId,
+} from '@/types';
 import {
   ATTRIBUTE_KEYS,
   ATTRIBUTE_LABELS,
@@ -18,6 +18,8 @@ import {
 interface Props {
   state: CreationWizardState;
   onChange: (patch: Partial<CreationWizardState>) => void;
+  fixedValidation?: { valid: boolean; reason?: string };
+  intBonusAllowed?: number;
 }
 
 const DEFAULT_FIXED: Record<AttributeKey, number> = {
@@ -29,25 +31,27 @@ const DEFAULT_FIXED: Record<AttributeKey, number> = {
   CAR: -1,
 };
 
-export function AttributesStep({ state, onChange }: Props) {
+export function AttributesStep({
+  state,
+  onChange,
+  fixedValidation = { valid: true },
+  intBonusAllowed = 0,
+}: Props) {
   const [pool, setPool] = useState<number[]>([...FIXED_ATTRIBUTE_VALUES]);
   const [rawRollTotals, setRawRollTotals] = useState<number[] | null>(null);
   const [swapFirst, setSwapFirst] = useState<AttributeKey | null>(null);
+  const [rolling, setRolling] = useState(false);
+  const [rollError, setRollError] = useState<string | null>(null);
 
-  const fixedValidation =
-    state.attributeMethod === 'fixed'
-      ? validateFixedAttributes(state.baseAttributes, state.fixedBonusAttribute)
-      : { valid: true };
-
-  const intBonusAllowed = getIntBonusChoices(state.baseAttributes.INT);
   const intSkills = state.intBonusSkillChoices ?? [];
   const intTricks = state.intBonusTrickChoices ?? [];
   const intUsed = intSkills.length + intTricks.length;
   const tricksCatalog = dataRegistry.getSpells('truque');
 
-  const switchMethod = (method: AttributeGenerationMethod) => {
+  const switchMethod = async (method: AttributeGenerationMethod) => {
     setRawRollTotals(null);
     setSwapFirst(null);
+    setRollError(null);
     if (method === 'fixed') {
       setPool([...FIXED_ATTRIBUTE_VALUES]);
       onChange({
@@ -55,8 +59,12 @@ export function AttributesStep({ state, onChange }: Props) {
         baseAttributes: { ...DEFAULT_FIXED, CON: 2 },
         fixedBonusAttribute: 'CON',
       });
-    } else {
-      const rolled = rollAttributePool(method);
+      return;
+    }
+
+    setRolling(true);
+    try {
+      const rolled = await rulesApi.rollAttributePool(method);
       setPool(rolled.modifiers);
       setRawRollTotals(rolled.rawTotals);
       const assigned = ATTRIBUTE_KEYS.reduce((acc, key, idx) => {
@@ -68,19 +76,39 @@ export function AttributesStep({ state, onChange }: Props) {
         baseAttributes: assigned,
         fixedBonusAttribute: undefined,
       });
+    } catch (err) {
+      setRollError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao rolar atributos no backend.'
+      );
+    } finally {
+      setRolling(false);
     }
   };
 
-  const handleReroll = () => {
+  const handleReroll = async () => {
     if (state.attributeMethod === 'fixed') return;
-    const rolled = rollAttributePool(state.attributeMethod);
-    setPool(rolled.modifiers);
-    setRawRollTotals(rolled.rawTotals);
-    const assigned = ATTRIBUTE_KEYS.reduce((acc, key, idx) => {
-      acc[key] = rolled.modifiers[idx] ?? 0;
-      return acc;
-    }, {} as Record<AttributeKey, number>);
-    onChange({ baseAttributes: assigned });
+    setRolling(true);
+    setRollError(null);
+    try {
+      const rolled = await rulesApi.rollAttributePool(state.attributeMethod);
+      setPool(rolled.modifiers);
+      setRawRollTotals(rolled.rawTotals);
+      const assigned = ATTRIBUTE_KEYS.reduce((acc, key, idx) => {
+        acc[key] = rolled.modifiers[idx] ?? 0;
+        return acc;
+      }, {} as Record<AttributeKey, number>);
+      onChange({ baseAttributes: assigned });
+    } catch (err) {
+      setRollError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao rerrolar atributos no backend.'
+      );
+    } finally {
+      setRolling(false);
+    }
   };
 
   const swapAttributes = (a: AttributeKey, b: AttributeKey) => {
@@ -96,7 +124,6 @@ export function AttributesStep({ state, onChange }: Props) {
   };
 
   const applyFixedBonus = (targetAttr: AttributeKey) => {
-    // Reverte o +1 anterior e aplica no novo atributo (sem ultrapassar +3)
     const stripped = { ...state.baseAttributes };
     if (state.fixedBonusAttribute) {
       stripped[state.fixedBonusAttribute] -= 1;
@@ -144,8 +171,9 @@ export function AttributesStep({ state, onChange }: Props) {
           <button
             key={method}
             type="button"
-            onClick={() => switchMethod(method)}
-            className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
+            disabled={rolling}
+            onClick={() => void switchMethod(method)}
+            className={`text-left rounded-lg border p-3.5 transition cursor-pointer disabled:opacity-60 ${
               state.attributeMethod === method
                 ? 'border-accent bg-primary/25 ring-1 ring-accent'
                 : 'border-border bg-surface-elevated hover:border-accent/50'
@@ -156,6 +184,12 @@ export function AttributesStep({ state, onChange }: Props) {
           </button>
         ))}
       </div>
+
+      {rollError && (
+        <p className="text-xs text-red-400 bg-red-950/30 border border-red-500/40 rounded-md px-3 py-2">
+          {rollError}
+        </p>
+      )}
 
       {/* Controles de rolagem */}
       {state.attributeMethod !== 'fixed' && (
@@ -174,10 +208,16 @@ export function AttributesStep({ state, onChange }: Props) {
           </div>
           <button
             type="button"
-            onClick={handleReroll}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3 py-1.5 text-xs font-semibold hover:brightness-110 cursor-pointer"
+            disabled={rolling}
+            onClick={() => void handleReroll()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3 py-1.5 text-xs font-semibold hover:brightness-110 cursor-pointer disabled:opacity-60"
           >
-            <Dices className="w-4 h-4 text-accent" /> Rolar 4d6 novamente
+            {rolling ? (
+              <Loader2 className="w-4 h-4 animate-spin text-accent" />
+            ) : (
+              <Dices className="w-4 h-4 text-accent" />
+            )}
+            Rolar 4d6 novamente
           </button>
         </div>
       )}

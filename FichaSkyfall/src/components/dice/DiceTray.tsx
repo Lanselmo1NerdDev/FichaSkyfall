@@ -10,6 +10,7 @@ export function DiceTray() {
     isOpen,
     advantageMode,
     history,
+    error: diceError,
     setOpen,
     toggleOpen,
     setAdvantageMode,
@@ -23,16 +24,20 @@ export function DiceTray() {
   const activeSheet = activeSheetId ? getSheet(activeSheetId) : undefined;
   const latest = history[0];
 
-  const handleCatharsis = (rollId: string, mode: 'add' | 'subtract') => {
-    interveneWithCatharsis(rollId, mode);
-    if (activeSheet && activeSheet.session.catharsis > 0) {
-      saveSheet({
-        ...activeSheet,
-        session: {
-          ...activeSheet.session,
-          catharsis: activeSheet.session.catharsis - 1,
-        },
-      });
+  const handleCatharsis = async (rollId: string, mode: 'add' | 'subtract') => {
+    try {
+      await interveneWithCatharsis(rollId, mode);
+      if (activeSheet && activeSheet.session.catharsis > 0) {
+        await saveSheet({
+          ...activeSheet,
+          session: {
+            ...activeSheet.session,
+            catharsis: activeSheet.session.catharsis - 1,
+          },
+        });
+      }
+    } catch {
+      // Erro exibido no estado da store
     }
   };
 
@@ -145,21 +150,27 @@ export function DiceTray() {
                   <button
                     key={sides}
                     type="button"
-                    onClick={() =>
-                      roll({
+                    onClick={() => {
+                      void roll({
                         label: `1d${sides}`,
                         kind: sides === 20 ? 'test' : 'custom',
                         diceCount: 1,
                         diceSides: sides,
                         modifier: customMod,
-                      })
-                    }
+                      }).catch(() => {});
+                    }}
                     className="rounded-md border border-border bg-surface py-2 text-xs font-bold hover:border-accent hover:text-accent transition cursor-pointer"
                   >
                     d{sides}
                   </button>
                 ))}
               </div>
+
+              {diceError && (
+                <p className="text-xs text-red-300 bg-red-950/30 border border-red-500/40 rounded px-2.5 py-1.5">
+                  {diceError}
+                </p>
+              )}
 
               {activeSheet && (
                 <div className="flex items-center justify-between text-xs text-muted pt-1">

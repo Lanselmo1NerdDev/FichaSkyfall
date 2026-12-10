@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { BedDouble, Coffee, X } from 'lucide-react';
-import { applyLongRest, applyShortRest } from '@/engine';
+import { BedDouble, Coffee, Loader2, X } from 'lucide-react';
+import { rulesApi } from '@/services';
 import type { SkyfallSheet } from '@/types';
 
 interface Props {
   sheet: SkyfallSheet;
-  onApply: (next: SkyfallSheet) => void;
+  onApply: (next: SkyfallSheet) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -18,31 +18,46 @@ export function RestModal({ sheet, onApply, onClose }: Props) {
   const maxSpendable = Math.min(prof, availableHitDice);
   const [diceToSpend, setDiceToSpend] = useState(Math.min(1, maxSpendable));
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  const handleShortRest = () => {
-    const primaryDie =
-      sheet.computed.hitDiceByClass.combatente.count > 0
-        ? 10
-        : sheet.computed.hitDiceByClass.especialista.count > 0
-          ? 8
-          : 6;
-    const rolls = Array.from(
-      { length: diceToSpend },
-      () => Math.floor(Math.random() * primaryDie) + 1
-    );
-    const res = applyShortRest(sheet, diceToSpend, rolls);
-    if (res.warning) {
-      setFeedback(res.warning);
-      return;
+  const handleShortRest = async () => {
+    setLoading(true);
+    setFeedback(null);
+    try {
+      const res = await rulesApi.applyShortRest(sheet, diceToSpend);
+      if (res.warning) {
+        setFeedback(res.warning);
+        return;
+      }
+      await onApply(res.sheet);
+      onClose();
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao calcular Descanso Curto no backend.'
+      );
+    } finally {
+      setLoading(false);
     }
-    onApply(res.sheet);
-    onClose();
   };
 
-  const handleLongRest = () => {
-    const res = applyLongRest(sheet);
-    onApply(res.sheet);
-    onClose();
+  const handleLongRest = async () => {
+    setLoading(true);
+    setFeedback(null);
+    try {
+      const res = await rulesApi.applyLongRest(sheet);
+      await onApply(res.sheet);
+      onClose();
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao calcular Descanso Longo no backend.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -98,10 +113,11 @@ export function RestModal({ sheet, onApply, onClose }: Props) {
             </label>
             <button
               type="button"
-              disabled={sheet.session.shortRestsSinceLong >= 2}
-              onClick={handleShortRest}
-              className="rounded-md bg-primary text-primary-foreground px-4 py-2 text-xs font-semibold disabled:opacity-40 hover:brightness-110 cursor-pointer"
+              disabled={sheet.session.shortRestsSinceLong >= 2 || loading}
+              onClick={() => void handleShortRest()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-4 py-2 text-xs font-semibold disabled:opacity-40 hover:brightness-110 cursor-pointer"
             >
+              {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               Fazer Descanso Curto
             </button>
           </div>
@@ -118,9 +134,11 @@ export function RestModal({ sheet, onApply, onClose }: Props) {
           </p>
           <button
             type="button"
-            onClick={handleLongRest}
-            className="w-full rounded-md bg-accent text-accent-foreground py-2 text-xs font-bold hover:brightness-110 cursor-pointer"
+            disabled={loading}
+            onClick={() => void handleLongRest()}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-accent text-accent-foreground py-2 text-xs font-bold hover:brightness-110 cursor-pointer disabled:opacity-40"
           >
+            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Fazer Descanso Longo
           </button>
         </div>

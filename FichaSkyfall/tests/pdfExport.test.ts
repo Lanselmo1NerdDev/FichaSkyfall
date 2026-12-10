@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { buildInitialSheet, recalculateSheet } from '@/engine';
+import type { ComputedSheetValues, SkillId, SkyfallSheet } from '@/types';
+import { CORE_SKILLS } from '@/data/skills';
 import { dataRegistry } from '@/data/registry';
 import { fillOfficialSheetPdf, sanitizeWinAnsi } from '@/pdf';
 
@@ -11,6 +12,141 @@ const TEMPLATE_PATH = path.resolve(
   '../public/ficha-skyfall-oficial.pdf'
 );
 const templateBytes = new Uint8Array(fs.readFileSync(TEMPLATE_PATH));
+
+function buildComputedSkills(
+  attrs: SkyfallSheet['baseAttributes'],
+  proficient: SkillId[],
+  bonusBySkill: Partial<Record<SkillId, number>> = {}
+): ComputedSheetValues['skills'] {
+  const result = {} as ComputedSheetValues['skills'];
+  for (const sk of CORE_SKILLS) {
+    const isProf = proficient.includes(sk.id);
+    const attrBonus = attrs[sk.defaultAttribute];
+    const profBonus = isProf ? 2 : 0;
+    const otherBonus = bonusBySkill[sk.id] ?? 0;
+    result[sk.id] = {
+      defaultAttribute: sk.defaultAttribute,
+      rank: isProf ? 'proficient' : 'none',
+      otherBonus,
+      total: attrBonus + profBonus + otherBonus,
+      breakdown: [],
+    };
+  }
+  return result;
+}
+
+function makeFixtureSheet(overrides: Partial<SkyfallSheet> = {}): SkyfallSheet {
+  const now = new Date().toISOString();
+  const baseAttributes = overrides.baseAttributes ?? {
+    FOR: 3,
+    DES: 1,
+    CON: 2,
+    INT: 0,
+    SAB: 1,
+    CAR: -1,
+  };
+  const profs = overrides.protectionProficiencies ?? ['FOR', 'CON'];
+  const classId = overrides.classLevels?.[0]?.classId ?? 'combatente';
+
+  return {
+    id: 'pdf-fixture',
+    schemaVersion: 1,
+    enabledPacks: ['core'],
+    createdAt: now,
+    updatedAt: now,
+    name: 'Tarek Ferro',
+    status: 'complete',
+    legacyId: 'humani',
+    heritageId: 'humani-mortalha',
+    backgroundId: 'soldado',
+    level: 1,
+    classLevels: [{ characterLevel: 1, classId, hpGainMethod: 'fixed' }],
+    pathIds: [],
+    advancedPathIds: [],
+    attributeMethod: 'fixed',
+    baseAttributes,
+    originSkillGrants: ['preparo_fisico'],
+    originResistanceGrants: [],
+    classSkillGrants: ['intimidacao', 'percepcao'],
+    aptitudes: [],
+    languages: ['Comum'],
+    equipmentProficiencies: ['Armas Simples', 'Armas Marciais'],
+    protectionProficiencies: profs,
+    talentIds: [],
+    spellIds: [],
+    trickIds: [],
+    customAbilities: [],
+    inventory: [],
+    wornClothingSlots: {},
+    currency: { trocados: 20, pilas: 0, kurmacs: 0 },
+    session: {
+      currentHp: 12,
+      tempHp: 0,
+      hitDiceUsed: 0,
+      currentEp: 3,
+      tempEp: 0,
+      catharsis: 1,
+      shadowPointsSpent: 0,
+      deathSavesFailed: 0,
+      shortRestsSinceLong: 0,
+      activeConditionIds: [],
+    },
+    actionHistory: [],
+    appliedBonuses: [],
+    computed: {
+      proficiencyBonus: 2,
+      effectiveAttributes: baseAttributes,
+      protections: {
+        FOR: { total: 10 + baseAttributes.FOR + (profs.includes('FOR') ? 2 : 0), proficient: profs.includes('FOR'), breakdown: [] },
+        DES: { total: 10 + baseAttributes.DES + (profs.includes('DES') ? 2 : 0), proficient: profs.includes('DES'), breakdown: [] },
+        CON: { total: 10 + baseAttributes.CON + (profs.includes('CON') ? 2 : 0), proficient: profs.includes('CON'), breakdown: [] },
+        INT: { total: 10 + baseAttributes.INT + (profs.includes('INT') ? 2 : 0), proficient: profs.includes('INT'), breakdown: [] },
+        SAB: { total: 10 + baseAttributes.SAB + (profs.includes('SAB') ? 2 : 0), proficient: profs.includes('SAB'), breakdown: [] },
+        CAR: { total: 10 + baseAttributes.CAR + (profs.includes('CAR') ? 2 : 0), proficient: profs.includes('CAR'), breakdown: [] },
+      },
+      maxHp: 12,
+      hpBreakdown: [],
+      hitDiceByClass: {
+        combatente: { count: classId === 'combatente' ? 1 : 0, die: 10 },
+        especialista: { count: classId === 'especialista' ? 1 : 0, die: 8 },
+        ocultista: { count: classId === 'ocultista' ? 1 : 0, die: 6 },
+      },
+      totalHitDice: 1,
+      maxEp: 3,
+      epBreakdown: [],
+      maxModificationEp: 2,
+      physicalDamageReduction: 0,
+      rdBreakdown: [],
+      armorArcanePenaltyEp: 0,
+      resistances: [],
+      immunities: [],
+      vulnerabilities: [],
+      initiative: baseAttributes.DES,
+      size: 'Médio',
+      baseDisplacement: 9,
+      effectiveDisplacement: 9,
+      specialMovements: {},
+      usedVolume: 0,
+      maxVolume: 25,
+      isOverloaded: false,
+      isAboveHardVolumeLimit: false,
+      usedArcaneFragments: 0,
+      arcaneFragmentLimit: 3,
+      isOverFragmentLimit: false,
+      intBonusChoicesAllowed: 0,
+      skills: buildComputedSkills(baseAttributes, ['preparo_fisico', 'intimidacao', 'percepcao']),
+      spellAttackBonus: 0,
+      attacks: [],
+      classLevelsMap: {
+        combatente: classId === 'combatente' ? 1 : 0,
+        especialista: classId === 'especialista' ? 1 : 0,
+        ocultista: classId === 'ocultista' ? 1 : 0,
+      },
+      shadowHealingStatus: 'normal',
+    },
+    ...overrides,
+  };
+}
 
 describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
   it('sanitiza caracteres Unicode fora do WinAnsi CP1252', () => {
@@ -24,28 +160,17 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
     const trick = allSpells.find((s) => s.layer === 'truque')!;
     const superficial = allSpells.find((s) => s.layer === 'superficial')!;
 
-    let sheet = buildInitialSheet(
-      {
-        name: 'Seraphina “Cinza”',
-        pronouns: 'Ela/Dela',
-        playerName: 'Luiz',
-        legacyId: 'humano',
-        heritageId: 'humano_ambicao',
-        backgroundId: 'academico',
-        backgroundSkillChoices: ['arcanismo'],
-        classId: 'ocultista',
-        classProtectionChoices: ['SAB'],
-        classSkillChoices: ['cultura', 'percepcao'],
-        occultistTradition: 'foco',
-        spellcastingAttribute: 'INT',
-        attributeMethod: 'fixed',
-        baseAttributes: { FOR: -1, DES: 1, CON: 1, INT: 3, SAB: 2, CAR: 0 },
-      },
-      'pdf-test-ocultista'
-    );
-
-    sheet = recalculateSheet({
-      ...sheet,
+    const attrs = { FOR: -1, DES: 1, CON: 1, INT: 3, SAB: 2, CAR: 0 };
+    const base = makeFixtureSheet({
+      id: 'pdf-test-ocultista',
+      name: 'Seraphina “Cinza”',
+      pronouns: 'Ela/Dela',
+      playerName: 'Luiz',
+      classLevels: [{ characterLevel: 1, classId: 'ocultista', hpGainMethod: 'fixed' }],
+      occultistTradition: 'foco',
+      spellcastingAttribute: 'INT',
+      baseAttributes: attrs,
+      protectionProficiencies: ['SAB', 'INT'],
       trickIds: [trick.id],
       spellIds: [superficial.id],
       aptitudes: [
@@ -56,13 +181,30 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
         bonusSkills: { percepcao: 3 },
       },
       session: {
-        ...sheet.session,
+        currentHp: 7,
+        tempHp: 0,
+        hitDiceUsed: 0,
+        currentEp: 3,
+        tempEp: 0,
+        catharsis: 2,
         shadowPointsSpent: 3,
         deathSavesFailed: 1,
-        catharsis: 2,
+        shortRestsSinceLong: 0,
+        activeConditionIds: [],
       },
       notes: 'Diário de campanha — explorar a cratera de Sodori.',
     });
+
+    const sheet: SkyfallSheet = {
+      ...base,
+      computed: {
+        ...base.computed,
+        skills: buildComputedSkills(attrs, ['arcanismo', 'cultura', 'percepcao'], {
+          percepcao: 3,
+        }),
+        spellAttackBonus: 5,
+      },
+    };
 
     const outputBytes = await fillOfficialSheetPdf(sheet, templateBytes, {
       includeEmptyPages: false,
@@ -73,10 +215,7 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
     const loaded = await PDFDocument.load(outputBytes);
     const form = loaded.getForm();
 
-    // Página 1 + Página 2 + Página 3 (habilidades) + Página 6 (magias) + 1 página de apêndice = 5 páginas
     expect(loaded.getPageCount()).toBe(5);
-
-    // Cabeçalho
     expect(form.getTextField('CampoNome').getText()).toBe('Seraphina "Cinza"');
     expect(form.getTextField('CampoPronomes').getText()).toBe('Ela/Dela');
     expect(form.getTextField('CampoNível').getText()).toBe('1');
@@ -90,19 +229,19 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
       `+${sheet.computed.skills.percepcao.total}`
     );
 
-    // Bug #2: Ordem invertida dos dropdowns de Aptidão (Apti3 = linha 1, Apti2 = linha 2)
+    // Bug #2: Ordem invertida dos dropdowns de Aptidão
     expect(form.getDropdown('Apti3').getSelected()).toEqual(['alquimia']);
-    expect(form.getTextField('AptiTot1').getText()).toBe('+5'); // INT +3 + Prof +2
+    expect(form.getTextField('AptiTot1').getText()).toBe('+5');
     expect(form.getDropdown('Apti2').getSelected()).toEqual(['forja']);
-    expect(form.getTextField('AptiTot2').getText()).toBe('+3'); // FOR -1 + Expert +4
+    expect(form.getTextField('AptiTot2').getText()).toBe('+3');
 
-    // Botões O/P/E de Proteção: Ocultista tem SAB proficiente
+    // Botões O/P/E de Proteção
     const protSabP = form.getButton('ProtSab P').acroField.getWidgets()[0]!;
     const protSabO = form.getButton('ProtSab O').acroField.getWidgets()[0]!;
     expect(protSabP.getFlags()).toBe(4);
     expect(protSabO.getFlags()).toBe(34);
 
-    // Pontos de Sombra (3 marcados, 2 desmarcados) e Testes de Morte (1 marcado)
+    // Pontos de Sombra e Testes de Morte
     expect(form.getCheckBox('Caixa de seleção 59').isChecked()).toBe(true);
     expect(form.getCheckBox('Caixa de seleção 58').isChecked()).toBe(true);
     expect(form.getCheckBox('Caixa de seleção 60').isChecked()).toBe(true);
@@ -110,10 +249,8 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
     expect(form.getCheckBox('Caixa de seleção 63').isChecked()).toBe(true);
     expect(form.getCheckBox('Caixa de seleção 64').isChecked()).toBe(false);
 
-    // Página de Magias (Slot 1 = Truque, Slot 2 = Superficial)
-    expect(form.getDropdown('AtributoConj').getSelected()).toEqual([
-      'Inteligência',
-    ]);
+    // Página de Magias
+    expect(form.getDropdown('AtributoConj').getSelected()).toEqual(['Inteligência']);
     expect(form.getTextField('nome habilidade 13').getText()).toBe(
       sanitizeWinAnsi(trick.name)
     );
@@ -126,23 +263,6 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
   }, 15_000);
 
   it('remove páginas de magia para não-conjurador e gera página extra para overflow de inventário (>24 itens)', async () => {
-    let sheet = buildInitialSheet(
-      {
-        name: 'Tarek Ferro',
-        legacyId: 'humano',
-        heritageId: 'humano_ambicao',
-        backgroundId: 'soldado',
-        backgroundSkillChoices: ['preparo_fisico'],
-        classId: 'combatente',
-        classProtectionChoices: ['FOR', 'CON'],
-        classSkillChoices: ['intimidacao', 'percepcao'],
-        fightingStyleId: 'estilo_defesa',
-        attributeMethod: 'fixed',
-        baseAttributes: { FOR: 3, DES: 1, CON: 2, INT: 0, SAB: 1, CAR: -1 },
-      },
-      'pdf-test-combatente'
-    );
-
     const manyItems = Array.from({ length: 27 }, (_, idx) => ({
       instanceId: `it-${idx + 1}`,
       name: `Item de Mochila #${idx + 1}`,
@@ -153,7 +273,12 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
       description: `Descrição do item ${idx + 1}`,
     }));
 
-    sheet = recalculateSheet({ ...sheet, inventory: manyItems });
+    const sheet = makeFixtureSheet({
+      id: 'pdf-test-combatente',
+      name: 'Tarek Ferro',
+      fightingStyleId: 'estilo-defesa',
+      inventory: manyItems,
+    });
 
     const bytes = await fillOfficialSheetPdf(sheet, templateBytes, {
       includeEmptyPages: false,
@@ -162,7 +287,6 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
     });
 
     const loaded = await PDFDocument.load(bytes);
-    // Páginas: 1 (principal) + 2 (inventário 24 itens) + 3 (habilidades) + 1 (overflow dos 3 itens extras) = 4
     expect(loaded.getPageCount()).toBe(4);
     expect(loaded.getForm().getTextField('ItemNome').getText()).toBe(
       'Item de Mochila #1'
@@ -173,21 +297,10 @@ describe('Exportação para PDF Oficial 1.0 (Fase 3)', () => {
   }, 15_000);
 
   it('suporta manter todas as 8 páginas e achatar o formulário (flatten: true)', async () => {
-    const sheet = buildInitialSheet(
-      {
-        name: 'Bram',
-        legacyId: 'humano',
-        heritageId: 'humano_ambicao',
-        backgroundId: 'soldado',
-        backgroundSkillChoices: ['preparo_fisico'],
-        classId: 'combatente',
-        classProtectionChoices: ['FOR', 'CON'],
-        classSkillChoices: ['intimidacao', 'percepcao'],
-        attributeMethod: 'fixed',
-        baseAttributes: { FOR: 3, DES: 1, CON: 2, INT: 0, SAB: 1, CAR: -1 },
-      },
-      'pdf-test-flatten'
-    );
+    const sheet = makeFixtureSheet({
+      id: 'pdf-test-flatten',
+      name: 'Bram',
+    });
 
     const bytes = await fillOfficialSheetPdf(sheet, templateBytes, {
       includeEmptyPages: true,

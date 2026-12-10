@@ -1,29 +1,22 @@
-import type { ClassId, SkyfallSheet } from '@/types';
-import {
-  assertSafeToSave,
-  rehydrateSheet,
-  stripSheetForStorage,
-  type StoredSkyfallSheet,
-} from '@/engine';
-import { dataRegistry } from '@/data/registry';
+import type {
+  SheetSummaryPayload,
+  SkyfallSheet,
+  StoredSkyfallSheet,
+} from '@/types';
+import { rulesApi } from './rulesApiClient';
 import { requireSupabaseClient } from './supabaseClient';
 
-export interface CloudSheetSummary {
+export interface CloudSheetSummary extends SheetSummaryPayload {
   id: string;
   ownerId: string;
   campaignId: string | null;
-  name: string;
-  status: 'draft' | 'complete';
-  level: number;
-  legacyName: string;
-  classLabel: string;
-  pathLabel: string;
-  hpCurrent: number;
-  hpMax: number;
-  epCurrent: number;
-  epMax: number;
-  playerName?: string;
   updatedAt: string;
+}
+
+export interface HydratedCloudSheetRecord {
+  sheet: SkyfallSheet;
+  stored: StoredSkyfallSheet;
+  ownerId: string;
 }
 
 interface SheetRow {
@@ -39,64 +32,46 @@ interface SheetRow {
   updated_at: string;
 }
 
-export function buildSheetSummaryPayload(sheet: SkyfallSheet): Omit<
-  CloudSheetSummary,
-  'id' | 'ownerId' | 'campaignId' | 'updatedAt'
-> {
-  const legacy = dataRegistry.getLegacyById(sheet.legacyId);
-  const classLabel = (
-    Object.entries(sheet.computed.classLevelsMap) as Array<[ClassId, number]>
-  )
-    .filter(([, lv]) => lv > 0)
-    .map(([cid, lv]) => `${dataRegistry.getClassById(cid)?.name ?? cid} ${lv}`)
-    .join(' / ');
-  const pathLabel = sheet.pathIds
-    .map((pid) => dataRegistry.getPathById(pid)?.name)
-    .filter(Boolean)
-    .join(', ');
-
-  return {
-    name: sheet.name,
-    status: sheet.status,
-    level: sheet.level,
-    legacyName: legacy?.name ?? sheet.legacyId,
-    classLabel,
-    pathLabel,
-    hpCurrent: sheet.session.currentHp,
-    hpMax: sheet.computed.maxHp,
-    epCurrent: sheet.session.currentEp,
-    epMax: sheet.computed.maxEp,
-    playerName: sheet.playerName,
-  };
-}
-
 /**
- * Busca todas as fichas pertencentes ao usuário autenticado na nuvem e reidrata cada uma.
+ * Busca todas as fichas pertencentes ao usuário autenticado na nuvem
+ * e reidrata em lote através do backend de regras.
  */
-export async function fetchMyCloudSheets(): Promise<SkyfallSheet[]> {
+export async function fetchMyCloudSheets(): Promise<HydratedCloudSheetRecord[]> {
   const client = requireSupabaseClient();
   const { data: userData } = await client.auth.getUser();
   if (!userData.user) return [];
 
   const { data, error } = await client
     .from('sheets')
-    .select('id, owner_id, campaign_id, name, status, summary, sheet_data, last_edited_by, last_edited_at, updated_at')
+    .select(
+      'id, owner_id, campaign_id, name, status, summary, sheet_data, last_edited_by, last_edited_at, updated_at'
+    )
     .eq('owner_id', userData.user.id)
     .order('updated_at', { ascending: false });
 
   if (error) throw new Error(error.message);
-  return ((data ?? []) as SheetRow[]).map((row) =>
-    rehydrateSheet({
-      ...row.sheet_data,
-      id: row.id,
-      campaignId: row.campaign_id ?? undefined,
-      updatedAt: row.updated_at,
-    })
-  );
+  const rows = (data ?? []) as SheetRow[];
+  if (rows.length === 0) return [];
+
+  const mergedStored: StoredSkyfallSheet[] = rows.map((row) => ({
+    ...row.sheet_data,
+    id: row.id,
+    campaignId: row.campaign_id ?? undefined,
+    updatedAt: row.updated_at,
+    __stripped__: true,
+  }));
+
+  const hydrated = await rulesApi.rehydrateBatch(mergedStored);
+  return hydrated.map((sheet, idx) => ({
+    sheet,
+    stored: mergedStored[idx]!,
+    ownerId: rows[idx]!.owner_id,
+  }));
 }
 
 /**
- * Busca uma ficha individual na nuvem (permite ao Mestre abrir e editar fichas da sua campanha).
+ * Busca uma ficha individual na nuvem (permite ao Mestre abrir e editar fichas da sua campanha)
+ * e reidrata usando o backend de regras.
  */
 export async function fetchCloudSheetById(
   sheetId: string
@@ -104,21 +79,25 @@ export async function fetchCloudSheetById(
   const client = requireSupabaseClient();
   const { data, error } = await client
     .from('sheets')
-    .select('id, owner_id, campaign_id, name, status, summary, sheet_data, last_edited_by, last_edited_at, updated_at')
+    .select(
+      'id, owner_id, campaign_id, name, status, summary, sheet_data, last_edited_by, last_edited_at, updated_at'
+    )
     .eq('id', sheetId)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
   if (!data) return null;
   const row = data as SheetRow;
+  const sheet = await rulesApi.rehydrateSheet({
+    ...row.sheet_data,
+    id: row.id,
+    campaignId: row.campaign_id ?? undefined,
+    updatedAt: row.updated_at,
+  });
+
   return {
     ownerId: row.owner_id,
-    sheet: rehydrateSheet({
-      ...row.sheet_data,
-      id: row.id,
-      campaignId: row.campaign_id ?? undefined,
-      updatedAt: row.updated_at,
-    }),
+    sheet,
   };
 }
 
@@ -159,7 +138,8 @@ export async function fetchCampaignSheets(
 }
 
 /**
- * Salva (upsert) uma ficha na nuvem com strip + guarda contra critical wipe.
+ * Salva (upsert) uma ficha na nuvem: validação anti-wipe, strip e geração de summary
+ * são executados integralmente pelo backend de regras.
  */
 export async function upsertCloudSheet(
   sheet: SkyfallSheet,
@@ -171,41 +151,36 @@ export async function upsertCloudSheet(
     throw new Error('Faça login para sincronizar fichas na nuvem.');
   }
 
-  const stripped = stripSheetForStorage(sheet);
-  if (options?.baseline) {
-    assertSafeToSave(options.baseline, stripped);
-  }
-
+  const prepared = await rulesApi.prepareSheetStorage(sheet, options?.baseline);
   const now = new Date().toISOString();
-  const summary = buildSheetSummaryPayload(sheet);
 
   // Se o Mestre está editando a ficha de um jogador, faz UPDATE sem trocar owner_id
   if (options?.preserveOwnerId && options.preserveOwnerId !== userData.user.id) {
     const { error } = await client
       .from('sheets')
       .update({
-        name: sheet.name,
-        status: sheet.status,
-        summary,
-        sheet_data: stripped,
+        name: prepared.sheet.name,
+        status: prepared.sheet.status,
+        summary: prepared.summary,
+        sheet_data: prepared.stored,
         last_edited_by: userData.user.id,
         last_edited_at: now,
         updated_at: now,
       })
-      .eq('id', sheet.id);
+      .eq('id', prepared.sheet.id);
     if (error) throw new Error(error.message);
     return;
   }
 
   const { error } = await client.from('sheets').upsert(
     {
-      id: sheet.id,
+      id: prepared.sheet.id,
       owner_id: userData.user.id,
-      campaign_id: sheet.campaignId ?? null,
-      name: sheet.name,
-      status: sheet.status,
-      summary,
-      sheet_data: stripped,
+      campaign_id: prepared.sheet.campaignId ?? null,
+      name: prepared.sheet.name,
+      status: prepared.sheet.status,
+      summary: prepared.summary,
+      sheet_data: prepared.stored,
       last_edited_by: userData.user.id,
       last_edited_at: now,
       updated_at: now,

@@ -231,7 +231,9 @@ export function MySheetsPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => duplicateSheet(sheet.id)}
+                      onClick={() => {
+                        void duplicateSheet(sheet.id).catch(() => {});
+                      }}
                       title="Duplicar ficha"
                       className="p-1.5 rounded-md border border-border bg-surface hover:border-accent text-muted hover:text-foreground transition cursor-pointer"
                     >

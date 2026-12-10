@@ -1,14 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dataRegistry } from '@/data/registry';
-import { buildInitialSheet } from '@/engine';
 import {
-  buildSheetSummaryPayload,
   isSupabaseConfigured,
   normalizeRestrictions,
+  rulesApi,
+  setRulesApiFetch,
 } from '@/services';
 
-describe('Campanhas, Restrições Granulares e Serviços de Nuvem (Fase 4)', () => {
-  it('opera em modo Local-First seguro quando variáveis do Supabase não estão definidas', () => {
+describe('Campanhas, Restrições Granulares e Cliente de API de Regras', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    setRulesApiFetch(null);
+  });
+
+  it('retorna false em isSupabaseConfigured quando variáveis do Supabase estão vazias', () => {
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
     expect(isSupabaseConfigured()).toBe(false);
   });
 
@@ -47,32 +54,40 @@ describe('Campanhas, Restrições Granulares e Serviços de Nuvem (Fase 4)', () 
     expect(paths.some((p) => p.id === 'arcanista')).toBe(false);
   });
 
-  it('gera resumo leve (summary JSONB) para dashboards de campanha sem carregar payload completo', () => {
-    const firstLegacy = dataRegistry.getLegacies()[0]!;
-    const firstHeritage = firstLegacy.heritages[0]!;
-    const sheet = buildInitialSheet(
-      {
-        name: 'Aurelia',
-        playerName: 'Clara',
-        legacyId: firstLegacy.id,
-        heritageId: firstHeritage.id,
-        backgroundId: 'soldado',
-        backgroundSkillChoices: ['preparo_fisico'],
-        classId: 'combatente',
-        classProtectionChoices: ['FOR', 'CON'],
-        classSkillChoices: ['intimidacao', 'percepcao'],
-        attributeMethod: 'fixed',
-        baseAttributes: { FOR: 3, DES: 1, CON: 2, INT: 0, SAB: 1, CAR: -1 },
-      },
-      'summary-test'
+  it('envia requisição estruturada para /api/v1/health e propaga RulesApiError em falhas', async () => {
+    setRulesApiFetch(
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'ficha-skyfall-backend',
+            rulesVersion: 'skyfall-1.0',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
     );
 
-    const summary = buildSheetSummaryPayload(sheet);
-    expect(summary.name).toBe('Aurelia');
-    expect(summary.level).toBe(1);
-    expect(summary.legacyName).toBe(firstLegacy.name);
-    expect(summary.classLabel).toContain('Combatente');
-    expect(summary.hpMax).toBe(sheet.computed.maxHp);
-    expect(summary.epMax).toBe(3);
+    const health = await rulesApi.health();
+    expect(health.status).toBe('ok');
+    expect(health.rulesVersion).toBe('skyfall-1.0');
+
+    setRulesApiFetch(
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'LEVEL_UP_VALIDATION_FAILED',
+              message: 'Multiclasse só é permitida a partir do 3º nível.',
+            },
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    );
+
+    await expect(rulesApi.health()).rejects.toThrow(
+      /Multiclasse só é permitida/
+    );
   });
 });

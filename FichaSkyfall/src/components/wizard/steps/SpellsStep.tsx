@@ -1,21 +1,19 @@
 import { useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
-import { getOccultistSpellsKnown } from '@/data/core/classes';
-import type { CreationWizardState } from '@/engine';
-import type { SpellType } from '@/types';
+import type { CreationWizardState, SpellType } from '@/types';
 
 interface Props {
   state: CreationWizardState;
   onChange: (patch: Partial<CreationWizardState>) => void;
+  expectedSpells?: { total: number; tricks: number } | null;
 }
 
-export function SpellsStep({ state, onChange }: Props) {
+export function SpellsStep({ state, onChange, expectedSpells }: Props) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<SpellType | 'all'>('all');
 
-  const tradition = state.occultistTradition ?? 'foco';
-  const expected = getOccultistSpellsKnown(tradition, 1);
+  const expected = expectedSpells ?? { total: 2, tricks: 3 };
 
   const tricks = dataRegistry.getSpells('truque');
   const superficial = dataRegistry.getSpells('superficial');

@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { PackagePlus, Search, Trash2 } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
-import { getMaxVolume, type CreationWizardState } from '@/engine';
-import type { EquipmentItemDefinition, InventoryItem } from '@/types';
+import type {
+  CreationWizardState,
+  EquipmentItemDefinition,
+  InventoryItem,
+} from '@/types';
 
 interface Props {
   state: CreationWizardState;
   onChange: (patch: Partial<CreationWizardState>) => void;
+  maxVolume?: number;
+  usedVolume?: number;
 }
 
 function toInventoryItem(def: EquipmentItemDefinition): InventoryItem {
@@ -28,15 +33,19 @@ function toInventoryItem(def: EquipmentItemDefinition): InventoryItem {
   };
 }
 
-export function EquipmentStep({ state, onChange }: Props) {
+export function EquipmentStep({
+  state,
+  onChange,
+  maxVolume = 16,
+  usedVolume: usedVolumeFromBackend,
+}: Props) {
   const [query, setQuery] = useState('');
   const catalog = dataRegistry.getEquipment();
   const cls = state.classId ? dataRegistry.getClassById(state.classId) : undefined;
   const bg = state.backgroundId ? dataRegistry.getBackgroundById(state.backgroundId) : undefined;
 
   const inventory = state.initialInventory ?? [];
-  const maxVolume = getMaxVolume(state.baseAttributes.FOR);
-  const usedVolume = inventory.reduce((sum, it) => sum + it.volume * it.quantity, 0);
+  const usedVolume = usedVolumeFromBackend ?? 0;
 
   const addCatalogItem = (def: EquipmentItemDefinition) => {
     onChange({ initialInventory: [...inventory, toInventoryItem(def)] });
