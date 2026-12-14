@@ -18,6 +18,7 @@ import {
 } from '@/services';
 import { useAuthStore } from '@/store/useAuthStore';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { SkyfallSectionHeader } from '@/components/ui/SkyfallOrnaments';
 
 export function CampaignsPage() {
   const navigate = useNavigate();
@@ -96,27 +97,27 @@ export function CampaignsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground">
-            Campanhas &amp; Mesas
-          </h1>
-          <p className="text-sm text-muted">
-            Crie mesas como Mestre com restrições granulares de Legados, Maldições,
-            Classes e Trilhas, e convide jogadores por link.
-          </p>
-        </div>
-
-        {configured && user && (
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-semibold shadow cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Nova Campanha
-          </button>
-        )}
+      <header className="space-y-2">
+        <SkyfallSectionHeader
+          eyebrow="Mesas de Opath"
+          title="Campanhas & Mesas"
+          action={
+            configured && user ? (
+              <button
+                type="button"
+                onClick={() => setShowCreate(true)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-primary hover:brightness-110 text-primary-foreground text-xs sm:text-sm font-display uppercase tracking-wider font-bold shadow cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Nova Campanha
+              </button>
+            ) : undefined
+          }
+        />
+        <p className="text-sm text-muted">
+          Crie mesas como Mestre com restrições granulares de Legados, Maldições,
+          Classes e Trilhas, e convide jogadores por link.
+        </p>
       </header>
 
       {!configured ? (

@@ -10,19 +10,19 @@ interface ThemeStoreState {
 function applyThemeClass(theme: 'dark' | 'light') {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  if (theme === 'light') {
-    root.classList.remove('dark');
-    root.classList.add('light');
-  } else {
+  if (theme === 'dark') {
     root.classList.remove('light');
     root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
+    root.classList.add('light');
   }
 }
 
 export const useThemeStore = create<ThemeStoreState>()(
   persist(
     (set, get) => ({
-      theme: 'dark',
+      theme: 'light',
       toggleTheme: () => {
         const next = get().theme === 'dark' ? 'light' : 'dark';
         applyThemeClass(next);
@@ -36,7 +36,7 @@ export const useThemeStore = create<ThemeStoreState>()(
     {
       name: 'ficha-skyfall-theme',
       onRehydrateStorage: () => (state) => {
-        if (state) applyThemeClass(state.theme);
+        applyThemeClass(state?.theme ?? 'light');
       },
     }
   )

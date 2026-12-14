@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
+import {
+  SkyfallCalloutBox,
+  SkyfallSectionHeader,
+} from '@/components/ui/SkyfallOrnaments';
 import type {
   ActionExecution,
   EquipmentCategory,
@@ -247,11 +251,12 @@ export function EncyclopediaPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground">
-          Enciclopédia Skyfall 1.0
-        </h1>
-        <p className="text-sm text-muted">
+      <header className="space-y-2">
+        <SkyfallSectionHeader
+          eyebrow="Regras do Jogo"
+          title="Enciclopédia Skyfall 1.0"
+        />
+        <p className="font-book text-base sm:text-lg text-muted">
           Consulta rápida de todo o Livro Básico — Legados, Maldições, Antecedentes,
           Classes, Trilhas, Deusas, Magias, Equipamentos e Condições.
         </p>
@@ -266,17 +271,19 @@ export function EncyclopediaPage() {
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                 active
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-surface border border-border text-muted hover:text-foreground hover:border-accent/50'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'bg-surface border border-border text-muted hover:text-foreground hover:border-primary/60 dark:hover:border-accent/60'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{label}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded ${
-                  active ? 'bg-black/25 text-accent' : 'bg-surface-elevated text-muted'
+                className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${
+                  active
+                    ? 'bg-white/20 text-primary-foreground'
+                    : 'bg-surface-elevated text-muted'
                 }`}
               >
                 {count}
@@ -404,19 +411,23 @@ export function EncyclopediaPage() {
                 />
               )}
 
-              <p className="text-sm text-foreground/90">{legacy.summary}</p>
+              <p className="font-book text-[15px] text-foreground/90 leading-relaxed">
+                {legacy.summary}
+              </p>
 
-              <div className="rounded-md bg-primary/10 border border-primary/30 p-3 space-y-1">
-                <div className="text-xs font-semibold text-accent">
-                  Melancolia: {legacy.melancholy.name}
-                </div>
-                <p className="text-xs italic text-muted">
-                  &ldquo;{legacy.melancholy.quote}&rdquo;
+              <SkyfallCalloutBox
+                title={`Melancolia · ${legacy.melancholy.name}`}
+                showGlyph={false}
+              >
+                <p className="font-book italic text-plum-ribbon text-base mb-1">
+                  &ldquo;
+                  {legacy.melancholy.quote.replace(/^[“”"']+|[“”"']+$/g, '')}
+                  &rdquo;
                 </p>
-                <p className="text-xs text-foreground/85">
+                <p className="text-xs text-plum-box-foreground/90 leading-relaxed">
                   {legacy.melancholy.description}
                 </p>
-              </div>
+              </SkyfallCalloutBox>
 
               {legacy.traits.length > 0 && (
                 <div className="space-y-1.5">

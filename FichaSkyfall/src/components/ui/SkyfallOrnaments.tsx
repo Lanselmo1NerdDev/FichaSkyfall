@@ -1,0 +1,430 @@
+import type { ReactNode } from 'react';
+
+/**
+ * Renderiza texto no estilo tipográfico da fonte NORTHWEST do Livro Básico de Skyfall RPG,
+ * elevando a letra "O" (e variantes acentuadas) com a barra horizontal característica abaixo.
+ */
+export function SkyfallDisplayText({
+  text,
+  className = '',
+  stylizeO = true,
+}: {
+  text: string;
+  className?: string;
+  stylizeO?: boolean;
+}) {
+  if (!stylizeO) {
+    return (
+      <span className={`font-display uppercase tracking-[0.07em] ${className}`}>
+        {text}
+      </span>
+    );
+  }
+
+  const chars = Array.from(text.toUpperCase());
+  const oPattern = /^[OÓÔÕ]$/;
+
+  return (
+    <span
+      aria-label={text}
+      className={`font-display uppercase tracking-[0.07em] ${className}`}
+    >
+      <span aria-hidden="true">
+        {chars.map((char, idx) =>
+          oPattern.test(char) ? (
+            <span key={idx} className="skyfall-o">
+              {char}
+            </span>
+          ) : (
+            <span key={idx}>{char}</span>
+          )
+        )}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Pequeno glifo geométrico inspirado no marcador da faixa "PRONOMES" do Livro Básico.
+ */
+export function SkyfallGlyph({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <path
+        d="M5 4.5H19L15.5 9.5L12.5 19.5H7.5L11.2 10.5L8.2 7.5L10.2 4.5"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M13.5 13L18.5 19.5H13.5"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Divisor horizontal de cadeia de losangos (◇◇◇◇) presente nos títulos do Livro Básico.
+ */
+export function DiamondDivider({
+  tone = 'default',
+  className = '',
+}: {
+  tone?: 'default' | 'light';
+  className?: string;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`${
+        tone === 'light' ? 'skyfall-diamond-rule-light' : 'skyfall-diamond-rule'
+      } ${className}`}
+    />
+  );
+}
+
+/**
+ * Faixa estilhaçada característica de Skyfall RPG (como "INTRODUÇÃO", "REGRAS DO JOGO" e "PRONOMES").
+ */
+export function ShatteredRibbon({
+  children,
+  variant = 'plum',
+  icon,
+  size = 'md',
+  className = '',
+}: {
+  children: ReactNode;
+  variant?: 'plum' | 'lavender';
+  icon?: ReactNode;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}) {
+  const isPlum = variant === 'plum';
+  const fillClass = isPlum ? 'fill-primary' : 'fill-plum-ribbon';
+  const bgClass = isPlum
+    ? 'bg-primary text-primary-foreground'
+    : 'bg-plum-ribbon text-plum-ribbon-foreground';
+
+  const padClass =
+    size === 'sm'
+      ? 'pl-3 pr-2.5 py-1 text-[11px]'
+      : size === 'lg'
+        ? 'pl-5 pr-3.5 py-2 text-sm sm:text-base'
+        : 'pl-3.5 pr-3 py-1.5 text-xs';
+
+  const tailHeightClass =
+    size === 'sm' ? 'h-6 w-7' : size === 'lg' ? 'h-10 w-10' : 'h-8 w-8';
+
+  return (
+    <div className={`inline-flex items-stretch select-none max-w-full ${className}`}>
+      <div
+        className={`inline-flex items-center gap-2 font-display font-bold uppercase tracking-[0.08em] rounded-l-[3px] shadow-xs ${bgClass} ${padClass}`}
+      >
+        {icon}
+        <span className="truncate">{children}</span>
+      </div>
+      {/* Ponta estilhaçada com fragmentos geométricos */}
+      <svg
+        viewBox="0 0 38 36"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className={`-ml-px shrink-0 ${tailHeightClass} ${fillClass}`}
+      >
+        <polygon points="0,0 16,0 12,13 18,22 10,36 0,36" />
+        <polygon points="18,1 26,5 19,14 15,9" />
+        <polygon points="21,17 35,23 23,26 17,22" />
+        <polygon points="15,27 25,35 16,35 13,30" />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * Distintivo angular estilhaçado inspirado no marcador numérico de página/capítulo do livro.
+ */
+export function ShatteredBadge({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`relative inline-flex items-center justify-center shrink-0 ${className}`}
+    >
+      <svg
+        viewBox="0 0 54 60"
+        aria-hidden="true"
+        className="w-full h-full fill-primary drop-shadow-xs"
+      >
+        <polygon points="4,5 22,9 46,2 51,38 37,48 4,38" />
+        <polygon points="5,42 22,47 13,56 7,49" />
+        <polygon points="25,49 38,51 31,59" />
+        <polygon points="40,48 49,42 46,53" />
+      </svg>
+      <span className="absolute inset-0 pb-2 flex items-center justify-center font-display font-extrabold text-primary-foreground leading-none">
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Cabeçalho de seção no padrão do livro: texto geométrico emoldurado por cadeias de losangos.
+ */
+export function SkyfallSectionHeader({
+  title,
+  eyebrow,
+  italic = false,
+  align = 'left',
+  action,
+  className = '',
+}: {
+  title: string;
+  eyebrow?: string;
+  italic?: boolean;
+  align?: 'left' | 'center';
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`space-y-2 ${className}`}>
+      {eyebrow && (
+        <div className={align === 'center' ? 'flex justify-center' : ''}>
+          <ShatteredRibbon size="sm" variant="plum">
+            <SkyfallDisplayText text={eyebrow} />
+          </ShatteredRibbon>
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <DiamondDivider />
+        <div
+          className={`flex flex-wrap items-center gap-3 py-0.5 ${
+            align === 'center' ? 'justify-center text-center' : 'justify-between'
+          }`}
+        >
+          <h2
+            className={`text-lg sm:text-2xl font-extrabold text-primary dark:text-accent ${
+              italic ? 'italic' : ''
+            }`}
+          >
+            <SkyfallDisplayText text={title} />
+          </h2>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+        <DiamondDivider />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Caixa de destaque em ameixa inspirada na caixa "PRONOMES" do Livro Básico:
+ * fundo ameixa estrelado, moldura interna geométrica de losangos e faixa estilhaçada lavanda no topo.
+ */
+export function SkyfallCalloutBox({
+  title,
+  children,
+  className = '',
+  showGlyph = true,
+  headerRight,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+  showGlyph?: boolean;
+  headerRight?: ReactNode;
+}) {
+  return (
+    <section
+      className={`skyfall-callout rounded-2xl p-2 flex flex-col ${className}`}
+    >
+      {/* Moldura interna com linhas de losangos em fluxo próprio (sem sobrepor o texto) */}
+      <div className="relative flex-1 flex flex-col rounded-xl border border-plum-ribbon/40 px-4 sm:px-5 pt-2.5 pb-2.5 gap-3">
+        <div
+          aria-hidden="true"
+          className="h-[7px] w-full opacity-55 skyfall-diamond-rule-light shrink-0"
+        />
+
+        <div className="relative -ml-6 sm:-ml-7 flex flex-wrap items-center justify-between gap-2">
+          <ShatteredRibbon
+            variant="lavender"
+            size="md"
+            icon={showGlyph ? <SkyfallGlyph className="w-4 h-4" /> : undefined}
+          >
+            <SkyfallDisplayText text={title} />
+          </ShatteredRibbon>
+          {headerRight}
+        </div>
+
+        <div className="relative flex-1 text-plum-box-foreground/95 text-sm leading-relaxed">
+          {children}
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="h-[7px] w-full opacity-55 skyfall-diamond-rule-light shrink-0 mt-1"
+        />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Ornamentos laterais sutis inspirados nas margens das páginas 10 e 11 do Livro Básico:
+ * - Esquerda: coluna de losangos entrelaçados + filete vertical + detalhe floral angular no rodapé
+ * - Direita: trança orgânica estilizada + círculos concêntricos no rodapé
+ */
+export function SkyfallPageSideOrnaments() {
+  return (
+    <>
+      {/* Margem esquerda (página ímpar do livro) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed left-2.5 top-20 bottom-6 w-9 hidden 2xl:flex flex-col items-center justify-between text-ornament opacity-60 dark:opacity-45 z-10 select-none"
+      >
+        <svg
+          viewBox="0 0 36 540"
+          fill="none"
+          className="w-9 h-full max-h-[540px]"
+          preserveAspectRatio="xMidYMin meet"
+        >
+          {/* Filete vertical direito */}
+          <line x1="29" y1="6" x2="29" y2="430" stroke="currentColor" strokeWidth="2.2" />
+          {/* Coluna de losangos entrelaçados */}
+          {[0, 1, 2, 3, 4, 5].map((block) => {
+            const y = 12 + block * 70;
+            return (
+              <g key={block}>
+                <polygon points={`14,${y} 18,${y + 5} 14,${y + 10} 10,${y + 5}`} fill="currentColor" />
+                <path
+                  d={`M8,${y + 16} L20,${y + 34} L8,${y + 52} L20,${y + 66}`}
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d={`M20,${y + 16} L8,${y + 34} L20,${y + 52} L8,${y + 66}`}
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+              </g>
+            );
+          })}
+          {/* Ornamento de canto inferior esquerdo */}
+          <path
+            d="M24,442 C10,456 6,472 14,488 C20,500 22,516 14,524 C9,528 5,524 8,518"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M24,442 L24,486 M24,462 C34,470 34,486 24,496 C19,502 18,516 24,524 C29,528 33,522 30,516"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+
+      {/* Margem direita (página par do livro) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed right-2.5 top-20 bottom-6 w-10 hidden 2xl:flex flex-col items-center justify-between text-ornament opacity-60 dark:opacity-45 z-10 select-none"
+      >
+        <svg
+          viewBox="0 0 42 540"
+          fill="none"
+          className="w-10 h-full max-h-[540px]"
+          preserveAspectRatio="xMidYMin meet"
+        >
+          {/* Trança vertical com "olhos" (página 10 do livro) */}
+          {[0, 1, 2, 3, 4, 5, 6].map((idx) => {
+            const y = 16 + idx * 58;
+            return (
+              <g key={idx}>
+                <path
+                  d={`M18,${y} C8,${y + 18} 8,${y + 40} 18,${y + 58}`}
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d={`M18,${y} C28,${y + 18} 28,${y + 40} 18,${y + 58}`}
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+                <circle cx="18" cy={y + 29} r="2.2" fill="currentColor" />
+                <path
+                  d={`M31,${y + 10} C24,${y + 28} 24,${y + 44} 31,${y + 58}`}
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  opacity="0.7"
+                />
+              </g>
+            );
+          })}
+          {/* Círculos concêntricos do canto inferior direito */}
+          <g transform="translate(21, 492)">
+            <circle cx="0" cy="0" r="18" stroke="currentColor" strokeWidth="1.8" strokeDasharray="88 26" />
+            <circle cx="0" cy="0" r="12" stroke="currentColor" strokeWidth="1.8" />
+            <circle cx="0" cy="0" r="6" stroke="currentColor" strokeWidth="1.6" />
+            <circle cx="0" cy="0" r="2" fill="currentColor" />
+          </g>
+        </svg>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Rodapé editorial de página do livro:
+ * "01 | SEÇÃO ATUAL" + linha ornamental com losangos e pontos (inspirado nas páginas 10 e 11).
+ */
+export function SkyfallPageFooter({
+  sectionLabel,
+  pageCode = '1.0',
+}: {
+  sectionLabel: string;
+  pageCode?: string;
+}) {
+  return (
+    <footer className="max-w-7xl w-full mx-auto px-4 md:pr-36 pt-6 pb-8 hidden md:block select-none">
+      <div className="flex items-end gap-4">
+        <div className="flex items-center gap-2.5 shrink-0 text-xs font-semibold text-primary dark:text-accent">
+          <span className="font-display font-extrabold text-sm">{pageCode}</span>
+          <span className="w-[2px] h-4 bg-primary dark:bg-accent" aria-hidden="true" />
+          <SkyfallDisplayText text={sectionLabel} className="text-[11px] font-bold tracking-[0.12em]" />
+        </div>
+
+        <div aria-hidden="true" className="flex-1 flex flex-col gap-1 pb-0.5 text-ornament">
+          <div className="h-[2px] bg-current opacity-55" />
+          <div className="flex items-center justify-between px-2">
+            {Array.from({ length: 18 }).map((_, i) => (
+              <span
+                key={i}
+                className="w-1.5 h-1.5 rotate-45 bg-current opacity-65"
+              />
+            ))}
+          </div>
+          <div className="h-[1.5px] bg-current opacity-45" />
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 text-[11px] text-muted font-display uppercase tracking-[0.12em]">
+          <span>OPATH</span>
+          <span className="w-2 h-2 rotate-45 border border-ornament inline-block" aria-hidden="true" />
+          <span>SKYFALL RPG</span>
+        </div>
+      </div>
+    </footer>
+  );
+}

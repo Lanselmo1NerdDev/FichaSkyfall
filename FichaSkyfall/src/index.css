@@ -1,41 +1,69 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #5c1d24;
-  --color-primary-foreground: #ffffff;
-  --color-accent: #d4af37;
-  --color-accent-foreground: #1a0d0e;
-  --color-background: #120c0d;
-  --color-surface: #1b1214;
-  --color-surface-elevated: #26191c;
-  --color-border: #3a2428;
-  --color-foreground: #f5ebe6;
-  --color-muted: #a6928b;
-  --color-danger: #ef4444;
-  --color-link: #d4af37;
+  /* Paleta Oficial do Livro Básico Skyfall RPG (Modo Livro — Pergaminho & Ameixa) */
+  --color-primary: #591f4c;
+  --color-primary-foreground: #fbf8fa;
+  --color-accent: #732962;
+  --color-accent-foreground: #fbf8fa;
+  --color-background: #efeae0;
+  --color-surface: #faf7f1;
+  --color-surface-elevated: #e8e0d4;
+  --color-border: #cfc1c8;
+  --color-foreground: #241720;
+  --color-muted: #624d5a;
+  --color-danger: #b42336;
+  --color-link: #6d245d;
 
-  --font-display: "Cinzel", Georgia, serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  /* Tokens específicos do design editorial do livro Skyfall */
+  --color-plum-box: #44183a;
+  --color-plum-box-deep: #32102a;
+  --color-plum-box-foreground: #f8f3f6;
+  --color-plum-box-muted: #dbc8d6;
+  --color-plum-ribbon: #e3d6e0;
+  --color-plum-ribbon-foreground: #561e49;
+  --color-ornament: #b9a7b2;
+  --color-parchment-stage: #f3ede4;
+
+  /* Hierarquia tipográfica fiel ao livro (NORTHWEST / FreightSansPro / AGaramondPro) */
+  --font-display: "Montserrat", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Source Sans 3", system-ui, -apple-system, sans-serif;
+  --font-book: "EB Garamond", Georgia, Cambria, serif;
 
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
 }
 
-:root {
-  color-scheme: dark;
-}
-
+:root,
 .light {
   color-scheme: light;
-  --color-background: #f7f2ee;
-  --color-surface: #ffffff;
-  --color-surface-elevated: #efe6e0;
-  --color-border: #d8c7be;
-  --color-foreground: #1e1314;
-  --color-muted: #66514d;
-  --color-danger: #dc2626;
-  --color-link: #7c242e;
+}
+
+.dark {
+  color-scheme: dark;
+  /* Modo Eclipse — inspirado na caixa "PRONOMES" em ameixa noturna estelar */
+  --color-primary: #742c64;
+  --color-primary-foreground: #fcf8fb;
+  --color-accent: #e1bed8;
+  --color-accent-foreground: #220c1d;
+  --color-background: #170a14;
+  --color-surface: #23111f;
+  --color-surface-elevated: #31192c;
+  --color-border: #522e4a;
+  --color-foreground: #f4ecf2;
+  --color-muted: #bca4b7;
+  --color-danger: #f06c7e;
+  --color-link: #e1bed8;
+
+  --color-plum-box: #2c1026;
+  --color-plum-box-deep: #1e0a1a;
+  --color-plum-box-foreground: #f7f1f6;
+  --color-plum-box-muted: #d6bfd0;
+  --color-plum-ribbon: #dfd1dc;
+  --color-plum-ribbon-foreground: #4c1941;
+  --color-ornament: #6f4666;
+  --color-parchment-stage: #f2ece3;
 }
 
 body {
@@ -45,9 +73,157 @@ body {
   min-height: 100vh;
 }
 
+/* Textura orgânica de papel pergaminho (Modo Livro) e céu ameixa estelar (Modo Eclipse) */
+.skyfall-page-bg {
+  background-color: var(--color-background);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% 10%, rgba(168, 145, 128, 0.14) 0%, transparent 60%),
+    radial-gradient(ellipse 70% 55% at 88% 82%, rgba(145, 118, 134, 0.13) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 45% at 50% 45%, rgba(255, 252, 245, 0.45) 0%, transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.065'/%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+.dark .skyfall-page-bg {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 18% 8%, rgba(148, 60, 128, 0.24) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 86% 85%, rgba(110, 38, 94, 0.2) 0%, transparent 62%),
+    radial-gradient(circle at 22% 18%, rgba(242, 218, 236, 0.08) 0%, transparent 25%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+}
+
 h1,
 h2,
 h3,
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.font-book {
+  font-family: var(--font-book);
+}
+
+/* Detalhe icônico da fonte NORTHWEST do livro: o "O" elevado com barra inferior */
+.skyfall-o {
+  display: inline-block;
+  position: relative;
+  font-size: 0.78em;
+  line-height: 1;
+  vertical-align: 0.16em;
+  margin-inline: 0.015em;
+}
+
+.skyfall-o::after {
+  content: "";
+  position: absolute;
+  left: 0.04em;
+  right: 0.04em;
+  bottom: -0.19em;
+  height: 0.13em;
+  background-color: currentColor;
+  border-radius: 1px;
+}
+
+/* Cartão editorial com sensação de folha do livro */
+.skyfall-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow:
+    0 1px 2px rgba(56, 20, 48, 0.06),
+    0 8px 22px -12px rgba(56, 20, 48, 0.14);
+}
+
+.dark .skyfall-card {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.35),
+    0 10px 26px -14px rgba(0, 0, 0, 0.55);
+}
+
+/* Caixa de destaque em ameixa inspirada no bloco "PRONOMES" do Livro Básico */
+.skyfall-callout {
+  position: relative;
+  background-color: var(--color-plum-box);
+  color: var(--color-plum-box-foreground);
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(235, 204, 228, 0.2) 0%, transparent 42%),
+    linear-gradient(160deg, rgba(116, 44, 100, 0.25) 0%, rgba(36, 11, 30, 0.45) 100%);
+  box-shadow: 0 12px 30px -14px rgba(42, 12, 35, 0.55);
+}
+
+/* Padrão de borda de losangos em cadeia (◇◇◇) */
+.skyfall-diamond-rule {
+  height: 9px;
+  width: 100%;
+  background-repeat: repeat-x;
+  background-position: left center;
+  background-size: 11px 9px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23591f4c' stroke-opacity='0.78' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+.dark .skyfall-diamond-rule {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23e1bed8' stroke-opacity='0.72' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+.skyfall-diamond-rule-light {
+  height: 9px;
+  background-repeat: repeat-x;
+  background-position: left center;
+  background-size: 11px 9px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23e3d6e0' stroke-opacity='0.82' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* Lista com marcadores triangulares vazados (▷) como na caixa PRONOMES */
+.skyfall-triangle-list > li {
+  position: relative;
+  padding-left: 1.15rem;
+}
+
+.skyfall-triangle-list > li::before {
+  content: "▷";
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--color-plum-ribbon);
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+
+/* Alertas semânticos adaptados para Modo Livro e Modo Eclipse */
+.skyfall-alert-danger {
+  border: 1px solid color-mix(in srgb, var(--color-danger) 42%, transparent);
+  background-color: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
+  color: var(--color-danger);
+}
+
+.skyfall-alert-warning {
+  border: 1px solid rgba(180, 108, 22, 0.42);
+  background-color: rgba(217, 146, 38, 0.12);
+  color: #7c4408;
+}
+
+.dark .skyfall-alert-warning {
+  border-color: rgba(245, 185, 92, 0.42);
+  background-color: rgba(140, 82, 16, 0.25);
+  color: #f9d59b;
+}
+
+/* Scrollbar temática discreta */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-surface-elevated);
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+  border-radius: 9999px;
+  border: 2px solid var(--color-surface-elevated);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-primary);
 }

@@ -21,7 +21,7 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
           return (
             <div
               key={attr}
-              className="rounded-lg border border-border bg-surface p-3 flex flex-col justify-between gap-2"
+              className="skyfall-card rounded-lg p-3 flex flex-col justify-between gap-2"
             >
               <button
                 type="button"

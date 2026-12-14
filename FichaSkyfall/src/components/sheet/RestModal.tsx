@@ -75,7 +75,7 @@ export function RestModal({ sheet, onApply, onClose }: Props) {
         </header>
 
         {feedback && (
-          <p className="text-xs text-amber-300 bg-amber-950/30 border border-amber-500/40 rounded p-2.5">
+          <p className="text-xs skyfall-alert-warning rounded p-2.5">
             {feedback}
           </p>
         )}

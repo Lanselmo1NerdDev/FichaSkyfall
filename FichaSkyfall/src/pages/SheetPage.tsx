@@ -29,6 +29,12 @@ import { RestModal } from '@/components/sheet/RestModal';
 import { EditOverridesDrawer } from '@/components/sheet/EditOverridesDrawer';
 import { PdfExportModal } from '@/components/sheet/PdfExportModal';
 import { LevelUpModal } from '@/components/level-up/LevelUpModal';
+import {
+  DiamondDivider,
+  ShatteredBadge,
+  ShatteredRibbon,
+  SkyfallDisplayText,
+} from '@/components/ui/SkyfallOrnaments';
 
 export function SheetPage() {
   const { id } = useParams<{ id: string }>();
@@ -214,109 +220,117 @@ export function SheetPage() {
       )}
 
       {displayError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/30 px-4 py-2.5 text-xs text-red-300 flex items-center gap-2">
+        <div className="rounded-lg skyfall-alert-danger px-4 py-2.5 text-xs flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{displayError}</span>
         </div>
       )}
 
       {/* Cabeçalho da Ficha */}
-      <header className="rounded-lg border border-border bg-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold">
-              {sheet.name}
-            </h1>
-            {sheet.pronouns && (
-              <span className="text-xs px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted">
-                {sheet.pronouns}
-              </span>
-            )}
-            <span className="text-xs px-2.5 py-0.5 rounded bg-primary text-primary-foreground font-bold">
-              Nível {sheet.level} · Prof +{sheet.computed.proficiencyBonus}
-            </span>
+      <header className="skyfall-card rounded-xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <ShatteredBadge className="w-12 h-14 text-lg shrink-0">
+              {sheet.level}
+            </ShatteredBadge>
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-primary dark:text-accent">
+                  <SkyfallDisplayText text={sheet.name} />
+                </h1>
+                {sheet.pronouns && (
+                  <span className="text-xs px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted font-medium">
+                    {sheet.pronouns}
+                  </span>
+                )}
+                <ShatteredRibbon variant="plum" size="sm">
+                  Nível {sheet.level} · Prof +{sheet.computed.proficiencyBonus}
+                </ShatteredRibbon>
+              </div>
+              <p className="text-xs sm:text-sm text-muted">
+                <strong className="text-foreground">{classSummary}</strong>
+                {paths.length > 0 && ` · Trilha: ${paths.join(', ')}`}
+                {' · '}
+                {legacy?.name} ({heritage?.name})
+                {curse && (
+                  <span className="text-danger font-semibold"> · {curse.name}</span>
+                )}
+                {bg && ` · ${bg.name}`}
+              </p>
+            </div>
           </div>
-          <p className="text-xs sm:text-sm text-muted">
-            <strong className="text-foreground">{classSummary}</strong>
-            {paths.length > 0 && ` · Trilha: ${paths.join(', ')}`}
-            {' · '}
-            {legacy?.name} ({heritage?.name})
-            {curse && (
-              <span className="text-red-400 font-semibold"> · {curse.name}</span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={sheet.level >= 12}
+              onClick={() => setShowLevelUp(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent text-accent-foreground px-3.5 py-2 text-xs font-bold disabled:opacity-40 hover:brightness-110 cursor-pointer"
+            >
+              <ArrowUpCircle className="w-4 h-4" /> Subir Nível
+            </button>
+
+            {sheet.level > 1 && (
+              <button
+                type="button"
+                disabled={reverting}
+                onClick={() => void handleRevertLevel()}
+                title="Reverter último nível"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold text-muted hover:text-foreground cursor-pointer disabled:opacity-40"
+              >
+                {reverting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Undo2 className="w-3.5 h-3.5" />
+                )}
+                Reverter
+              </button>
             )}
-            {bg && ` · ${bg.name}`}
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={sheet.level >= 12}
-            onClick={() => setShowLevelUp(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-accent text-accent-foreground px-3.5 py-2 text-xs font-bold disabled:opacity-40 hover:brightness-110 cursor-pointer"
-          >
-            <ArrowUpCircle className="w-4 h-4" /> Subir Nível
-          </button>
-
-          {sheet.level > 1 && (
             <button
               type="button"
-              disabled={reverting}
-              onClick={() => void handleRevertLevel()}
-              title="Reverter último nível"
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold text-muted hover:text-foreground cursor-pointer disabled:opacity-40"
+              onClick={() => setShowRest(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-primary dark:hover:border-accent cursor-pointer"
             >
-              {reverting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Undo2 className="w-3.5 h-3.5" />
-              )}
-              Reverter
+              <BedDouble className="w-4 h-4 text-primary dark:text-accent" /> Descanso
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setShowRest(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-accent cursor-pointer"
-          >
-            <BedDouble className="w-4 h-4 text-accent" /> Descanso
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowEdit(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-accent cursor-pointer"
-          >
-            <Edit3 className="w-4 h-4 text-accent" /> Edição Livre
-          </button>
-
-          {user && isSupabaseConfigured() && (
             <button
               type="button"
-              disabled={syncing}
-              onClick={() => void handleManualCloudSync()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-accent cursor-pointer disabled:opacity-50"
+              onClick={() => setShowEdit(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-primary dark:hover:border-accent cursor-pointer"
             >
-              {syncing ? (
-                <Loader2 className="w-4 h-4 animate-spin text-accent" />
-              ) : syncSavedToast ? (
-                <Check className="w-4 h-4 text-accent" />
-              ) : (
-                <CloudUpload className="w-4 h-4 text-accent" />
-              )}
-              {syncSavedToast ? 'Sincronizado' : 'Nuvem'}
+              <Edit3 className="w-4 h-4 text-primary dark:text-accent" /> Edição Livre
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setShowExportPdf(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3.5 py-2 text-xs font-semibold hover:bg-primary/90 cursor-pointer"
-          >
-            <FileDown className="w-4 h-4" /> Exportar PDF
-          </button>
+            {user && isSupabaseConfigured() && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => void handleManualCloudSync()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-primary dark:hover:border-accent cursor-pointer disabled:opacity-50"
+              >
+                {syncing ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                ) : syncSavedToast ? (
+                  <Check className="w-4 h-4 text-accent" />
+                ) : (
+                  <CloudUpload className="w-4 h-4 text-accent" />
+                )}
+                {syncSavedToast ? 'Sincronizado' : 'Nuvem'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowExportPdf(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3.5 py-2 text-xs font-semibold hover:brightness-110 cursor-pointer"
+            >
+              <FileDown className="w-4 h-4" /> Exportar PDF
+            </button>
+          </div>
         </div>
+        <DiamondDivider className="opacity-70" />
       </header>
 
       {/* Atributos & 6 Proteções */}

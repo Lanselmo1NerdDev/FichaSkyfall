@@ -98,13 +98,13 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
     <div className="space-y-3">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {/* PV + PV Temp + Dados de Vida */}
-        <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
+        <div className="skyfall-card rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-semibold text-red-400">
+            <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-bold text-danger">
               <Heart className="w-4 h-4" /> Pontos de Vida
             </span>
             {isMachucada && (
-              <span className="px-2 py-0.5 rounded bg-red-950 border border-red-500/60 text-[10px] font-bold text-red-300">
+              <span className="px-2 py-0.5 rounded skyfall-alert-danger text-[10px] font-bold">
                 MACHUCADA
               </span>
             )}
@@ -115,7 +115,7 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
               <span className="text-3xl font-display font-bold">{session.currentHp}</span>
               <span className="text-sm text-muted"> / {computed.maxHp}</span>
               {session.tempHp > 0 && (
-                <span className="ml-2 text-xs font-bold text-sky-400">
+                <span className="ml-2 text-xs font-bold text-sky-700 dark:text-sky-300">
                   +{session.tempHp} temp
                 </span>
               )}
@@ -149,9 +149,9 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
         </div>
 
         {/* PE + PE Temp + Limite de Modificações */}
-        <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
+        <div className="skyfall-card rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-semibold text-accent">
+            <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-bold text-accent">
               <Zap className="w-4 h-4" /> Pontos de Ênfase (PE)
             </span>
             <span className="text-[11px] text-muted">
@@ -166,7 +166,7 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
               </span>
               <span className="text-sm text-muted"> / {computed.maxEp}</span>
               {session.tempEp > 0 && (
-                <span className="ml-2 text-xs font-bold text-amber-300">
+                <span className="ml-2 text-xs font-bold text-amber-700 dark:text-amber-300">
                   +{session.tempEp} temp
                 </span>
               )}
@@ -196,7 +196,7 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
         </div>
 
         {/* Catarse + Sombra + Morte */}
-        <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
+        <div className="skyfall-card rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-semibold text-accent">
               <Flame className="w-4 h-4" /> Catarse ({session.catharsis}/5)
@@ -285,7 +285,7 @@ export function VitalsAndTrackers({ sheet, onUpdate }: Props) {
           </div>
 
           {computed.shadowHealingStatus !== 'normal' && (
-            <p className="text-[11px] text-purple-300 flex items-center gap-1">
+            <p className="text-[11px] text-primary dark:text-purple-300 font-semibold flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               {computed.shadowHealingStatus === 'blocked'
                 ? '5 Pontos de Sombra gastos: não recupera PV por fontes mágicas!'
