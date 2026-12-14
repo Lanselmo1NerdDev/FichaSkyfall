@@ -1,14 +1,15 @@
 ---
 title: "PRD: FichaSkyfall"
-status: draft
+status: updated-phase0
 created: "2026-06-03"
-updated: "2026-06-03"
+updated: "2026-12-09"
 inputs:
   - "prfaq-FichaSkyfall.md (PRFAQ completo — 5 stages)"
   - "prfaq-FichaSkyfall-distillate.md (Destilado para contexto downstream)"
-  - "Skyfall RPG Livro Básico (PDF, 500+ páginas)"
-  - "FichaSkyfall/supabaseClient.ts (integração Supabase existente)"
-  - "FichaSkyfall/Ficha.tsx (componente React existente)"
+  - "Skyfall RPG.pdf (Livro Básico 1.0, 514 páginas — verificado na Fase 0)"
+  - "Ficha Skyfall 0.7.pdf (PDF oficial editável, 216 campos AcroForm)"
+  - "skyfall-rules-spec.md (Contrato mecânico verificado)"
+  - "architecture-FichaSkyfall.md (Arquitetura Local-First inspirada no Fichas de Nimb)"
 ---
 
 # PRD: FichaSkyfall
@@ -420,32 +421,31 @@ Jogador pode exportar sua Ficha completa como PDF.
 
 ## 6. Escopo do MVP
 
-### 6.1 Dentro do Escopo
+### 6.1 Dentro do Escopo (Atualizado na Fase 0)
 
-- Cadastro e login (email/senha via Supabase Auth)
-- Criação de Campanhas com configurações (nível inicial, restrições)
-- Convite de jogadores via link compartilhável
-- Wizard completo de criação de Ficha (Legado + Maldição opcional → Antecedente → Classe + Trilha condicional → Atributos → Equipamento → Detalhes)
-- Suporte a Multiclasse (regras oficiais)
-- Seleção de Magias por classe
-- Cálculos automáticos de todos os bônus e valores derivados em tempo real
-- Edição livre de qualquer campo da Ficha pós-wizard (mestre + jogador dono)
-- Ficha digital responsiva (mobile-first)
-- Exportação para PDF
-- Persistência automática de progresso no Wizard
-- Todas as opções do livro oficial (Legados, Classes, Trilhas, Antecedentes, Maldições, Magias, Equipamentos)
+- **Core Local-First (sem login obrigatório):** criação, edição, subida de nível, rolador de dados, enciclopédia e exportação PDF funcionam offline/no navegador via armazenamento local.
+- **Autenticação opcional & Nuvem (Supabase Auth + RLS):** login com email/senha para salvar fichas na nuvem e participar de Campanhas.
+- **Criação de Campanhas** pelo Mestre com configurações (nível inicial 1–12, restrições granulares por Legado/Maldição/Classe/Trilha) e convite de jogadores via link compartilhável (`/join/{token}`).
+- **Wizard completo de criação de Ficha** seguindo o Livro 1.0: Legado + Herança (+ Talento) + Maldição opcional → Antecedente → Classe (Combatente, Especialista ou Ocultista) + Trilha no nv. 2 → Atributos (Fixos, Convencional 4d6 ou Em Ordem) → Equipamento/Volume → Detalhes.
+- **Assistente de Subida de Nível (Level-Up Wizard):** progressão nível a nível até o 12, com Trilha (nv. 2), Trilha Avançada/Multitrilha (nv. 7), Talentos Adquiridos (nv. 4/6/8/10/12), novas Camadas/Magias e **Multiclasse** (a partir do nv. 3, conforme p. 153).
+- **Motor de Regras puro em TypeScript (`src/engine` + `src/data`):** cálculos determinísticos em tempo real de 6 Proteções, RD de Armadura/Escudo, penalidade arcana de armadura, 16 Perícias + Aptidões (com regra de acúmulo p. 111 → Expert/Imunidade), PV, PE, Dados de Vida, Limite de Volume, Limite de Fragmentação Arcana e Ataques.
+- **Ficha digital interativa (mobile-first):** visualização completa, edição livre pós-wizard com preservação de overrides manuais, trackers de sessão (PV/Temp, PE/Temp, Dados de Vida, Catarse 0–5, Pontos de Sombra 0–5 com alerta de cura mágica, Testes de Morte, Descanso Curto/Longo).
+- **Rolador de dados integrado na ficha:** 1d20 (com troca de atributo em perícias), Vantagem/Desvantagem, Crítico, `Ampliar X+` e intervenção de Dado de Catarse (`1d6`).
+- **Enciclopédia / Catálogo consultável:** busca e filtros sobre todos os Legados, Maldições, Antecedentes, Classes, Trilhas, Deusas/Bênçãos, Magias (90) e Equipamentos do Livro Básico 1.0.
+- **Exportação para PDF oficial (`pdf-lib`):** preenchimento direto do template oficial 1.0 (`Ficha Skyfall RPG - Versão editável.pdf`, 8 páginas — 16 perícias + 3 aptidões, 24 itens + Volume/Fragmentos Arcanos, 27 habilidades, 27 magias) com remoção opcional de páginas vazias e overflow automático.
+- **Persistência automática** de progresso no Wizard e proteção contra corrupção no sync com a nuvem.
 
 ### 6.2 Fora do Escopo para MVP
 
-- **Homebrew / regras customizadas no Wizard** — Edição pós-wizard cobre customizações. `[NON-GOAL for MVP]`
-- **Importação de fichas existentes de PDF** — Complexidade técnica (OCR/parsing) não justifica para v1. Wizard é rápido o suficiente para recriar. `[NON-GOAL for MVP]`
-- **Cosméticos pagos (temas visuais)** — Visão de monetização futura, não MVP. `[NON-GOAL for MVP]`
-- **OAuth com Discord / Google** — Fast-follow natural dado que a comunidade vive no Discord. `[NOTE FOR PM: avaliar prioridade após MVP — pode acelerar adoção significativamente]`
-- **Level up assistido** — O Wizard é para criação. Level up pode ser feito via edição livre. Um wizard de level up é candidato forte para v2. `[NOTE FOR PM: reconsiderar se feedback da comunidade indicar que level up manual é friction point]`
-- **Recuperação de senha** — Gerenciável manualmente na base inicial de 100 usuários.
-- **Agente de IA para regras** — Descartado como feature do produto (custo de API, risco de imprecisão). Mantido apenas como ferramenta interna de dev.
-- **Modo offline / PWA** — Requer service workers e sync strategy. Fast-follow.
-- **Histórico de versões da ficha** — Log simples de quem editou quando é MVP; diff completo é fast-follow.
+- **Geração de Ficha Aleatória em 1 clique** — Candidato natural para v2 (reaproveita o mesmo motor).
+- **Exportação para Foundry VTT (JSON)** — Candidato para v2.
+- **Homebrew / regras customizadas no Wizard** — Edição livre pós-wizard cobre customizações na v1; runtime supplements no `DataRegistry` preparam a v2.
+- **Importação de fichas existentes de PDF** — Complexidade técnica (OCR/parsing) não justifica para v1.
+- **Cosméticos pagos (temas visuais)** — Visão de monetização futura, não MVP.
+- **OAuth com Discord / Google** — Fast-follow natural dado que a comunidade vive no Discord.
+- **Recuperação de senha** — Fast-follow.
+- **Agente de IA para regras** — Descartado como feature do produto; mantido apenas como ferramenta interna de dev.
+- **Mesas virtuais em tempo real (VTT / mapas / Socket.IO)** — Não-objetivo explícito.
 
 ---
 
@@ -500,13 +500,14 @@ Jogador pode exportar sua Ficha completa como PDF.
 
 ---
 
-## 9. Plataforma
+## 9. Plataforma (Atualizado na Fase 0)
 
-- **Web** (SPA React/TypeScript) — plataforma única para MVP.
-- **Mobile-first** — design responsivo prioriza celular, mas funciona em desktop.
-- **Backend:** Supabase (PostgreSQL + Auth + RLS + Edge Functions se necessário).
-- **Hospedagem frontend:** Vercel ou similar (tier gratuito). `[ASSUMPTION: Vercel como hosting — alternativas como Netlify ou GitHub Pages são equivalentes]`
-- **PDF:** Geração client-side (html2pdf, jsPDF ou similar).
+- **Web (SPA React 19 + TypeScript strict + Vite 6 + Tailwind CSS v4 + shadcn/ui)** — Local-first, funcional offline no navegador (`Zustand` + `localStorage`).
+- **Motor de Regras & Catálogos:** TypeScript puro (`src/engine/` + `src/data/` + `DataRegistry`), testado com Vitest — erratas e novos conteúdos são versionados no Git sem custo de leitura no banco.
+- **Mobile-first** — design responsivo prioriza celular (320px+) com identidade visual definida em `DESIGN.md`.
+- **Backend (opcional para core, obrigatório para nuvem/campanhas):** Supabase (Auth + PostgreSQL + RLS).
+- **Hospedagem frontend:** Vercel ou Cloudflare Pages (tier gratuito).
+- **PDF:** Geração client-side com `pdf-lib` preenchendo o template oficial 1.0 (`Ficha Skyfall RPG - Versão editável.pdf`) + páginas extras de overflow.
 
 ---
 
@@ -523,15 +524,16 @@ Jogador pode exportar sua Ficha completa como PDF.
 
 ---
 
-## 11. Perguntas Abertas
+## 11. Perguntas Abertas (Resolvidas na Fase 0 via `Skyfall RPG.pdf`)
 
-1. **Nível máximo no Skyfall RPG** — Resolvido: O nível máximo no Skyfall RPG é 12.
-2. **Método de distribuição de atributos** — O livro oficial define apenas point buy ou também rolagem e array padrão? O MVP usa somente point buy. `[ASSUMPTION: point buy como único método no MVP]`
-3. **Contato com CapyCat** — Quando iniciar a conversa informal? Recomendação do PRFAQ é antes do MVP completo. Blocker potencial para R-1 e R-2.
-4. **Estrutura detalhada de magias** — Como as magias são organizadas no livro? (por classe, por escola, por nível?) Impacta schema do banco e FR-17.
-5. **Catarse e Melancolia como recursos trackáveis** — Essas mecânicas têm usos limitados por descanso/sessão? Impacta FR-25.
-6. **Equipamento e economia** — O sistema de equipamento inicial é por lista fixa ou por moedas de ouro? Impacta FR-15.
-7. **Trilhas — nível de acesso** — Resolvido: A escolha ocorre obrigatoriamente no 2º nível de personagem, de forma modular e independente de classe base ou multiclasse.
+1. **Nível máximo no Skyfall RPG** — **Resolvido:** Nível 12 (Proficiência: nv.1–4 `+2`, nv.5–8 `+3`, nv.9–12 `+4`).
+2. **Método de distribuição de atributos** — **Resolvido (p. 153–154):** Três métodos oficiais (não há *point buy*): **Fixos** (`+3, +2, +1, +1, 0, -1` + `+1` em um atributo, máx. `+3`), **Convencional** (`4d6kh3` convertido pela tabela, soma mín. `+6`) e **Em Ordem** (mesma rolagem em ordem, soma mín. `+4`, com 1 permuta). Todos os 3 serão suportados no Wizard.
+3. **Contato com CapyCat** — **Em aberto (ação do fundador):** Recomendação mantida de iniciar contato informal antes do lançamento público completo.
+4. **Estrutura detalhada de magias** — **Resolvido (p. 147–150, 260–303):** 90 magias organizadas em **4 Camadas** (`Truques`, `Superficial`, `Rasa`, `Profunda`) e **3 Tipos** (`Ofensivo`, `Controle`, `Utilitário`). Ocultistas escolhem 1 de **3 Tradições** (Foco, Inata, Invocação) que define quantidade conhecida e regras de conjuração.
+5. **Catarse, Melancolia e Pontos de Sombra** — **Resolvido (p. 21–24):** **Catarse** varia de `0` a `5` (gasta 1 para rolar `1d6` em testes/dano ou ganhar PE temp); **Melancolia** e **Evento Marcante** geram até 1 Catarse/cena cada; **Pontos de Sombra** são 5 marcadores irreversíveis (`3` gastos = metade da cura mágica; `5` = zero cura mágica).
+6. **Equipamento, Volume e Economia** — **Resolvido (p. 219–229):** Kit inicial de Classe + Antecedente + rolagem de Trocados (`T$`, com `1 P$ = 10 T$` e `1 K$ = 1000 T$`), podendo comprar/vender antes da aventura. Carga usa **Limite de Volume** por `FOR` (Tabela 3-1). Armaduras/Escudos dão **Redução de Dano (RD)** e aumentam custo de PE de magias em `+RD`.
+7. **Trilhas e Multiclasse** — **Resolvido (p. 153, 156):** Trilha escolhida no 2º nível da classe inicial; no 7º nível ganha Trilha Avançada ou 2ª Trilha (Multitrilha). Multiclasse liberada a partir do 3º nível de personagem (sem pré-requisito de atributo), com Benefício de 1º Nível e Talento Expandido no 2º nível da nova classe.
+8. **Template oficial do PDF 1.0** — **Resolvido na Fase 0:** `Ficha Skyfall RPG - Versão editável.pdf` (8 páginas, 1.576 campos) corresponde 100% ao Livro 1.0 (16 perícias + 3 aptidões, Volume, Fragmentos Arcanos, 24 itens, 27 habilidades e 27 magias). Mapeamento completo em `skyfall-rules-spec.md` §5.
 
 ---
 
