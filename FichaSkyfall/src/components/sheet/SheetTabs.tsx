@@ -796,12 +796,18 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
                       className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm"
                     >
                       <div>
-                        <span className="font-semibold">{item.name}</span>
+                        <span className="font-semibold">
+                          {item.name}
+                          {item.quantity > 1 ? ` ×${item.quantity}` : ''}
+                        </span>
                         <span className="ml-2 text-xs text-muted">
-                          Vol {item.volume}
+                          Vol {item.volume * item.quantity}
                           {item.damage ? ` · ${item.damage}` : ''}
                           {item.damageReduction ? ` · RD ${item.damageReduction}` : ''}
                         </span>
+                        {item.description && (
+                          <p className="text-[11px] text-muted mt-0.5">{item.description}</p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         {canEquip && (

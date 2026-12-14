@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Check, PackagePlus, Search, Trash2 } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import type {
+  ClassId,
   CreationWizardState,
   EquipmentItemDefinition,
   InventoryItem,
+  RecommendedKitItem,
 } from '@/types';
 
 interface Props {
@@ -14,13 +16,16 @@ interface Props {
   usedVolume?: number;
 }
 
-function toInventoryItem(def: EquipmentItemDefinition): InventoryItem {
+function toInventoryItem(
+  def: EquipmentItemDefinition,
+  quantity = 1
+): InventoryItem {
   return {
     instanceId: crypto.randomUUID(),
     catalogId: def.id,
     name: def.name,
     category: def.category,
-    quantity: 1,
+    quantity,
     volume: def.volume,
     descriptors: [...def.descriptors],
     damage: def.damage,
@@ -30,6 +35,75 @@ function toInventoryItem(def: EquipmentItemDefinition): InventoryItem {
     hands: def.hands,
     damageReduction: def.damageReduction,
     description: def.description,
+  };
+}
+
+function resolveRecommendedEntry(entry: RecommendedKitItem): InventoryItem | null {
+  const quantity = entry.quantity ?? 1;
+  if ('catalogId' in entry) {
+    const def = dataRegistry.getEquipmentById(entry.catalogId);
+    return def ? toInventoryItem(def, quantity) : null;
+  }
+  return {
+    instanceId: crypto.randomUUID(),
+    name: entry.name,
+    category: entry.category,
+    quantity,
+    volume: entry.volume,
+    descriptors: entry.descriptors ? [...entry.descriptors] : ['ANTECEDENTE'],
+    description: entry.description,
+  };
+}
+
+export function parseDiceAverage(formula?: string): number {
+  if (!formula) return 0;
+  const trimmed = formula.trim();
+  const diceMatch = /^(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?$/i.exec(trimmed);
+  if (diceMatch) {
+    const count = Number(diceMatch[1]);
+    const sides = Number(diceMatch[2]);
+    const sign = diceMatch[3];
+    const bonus = diceMatch[4] ? Number(diceMatch[4]) : 0;
+    const avgDice = Math.floor((count * (sides + 1)) / 2);
+    return Math.max(0, avgDice + (sign === '-' ? -bonus : bonus));
+  }
+  const plainNumber = Number(trimmed);
+  return Number.isFinite(plainNumber) ? Math.max(0, Math.floor(plainNumber)) : 0;
+}
+
+export function buildRecommendedKit(
+  classId?: ClassId,
+  backgroundId?: string
+): { items: InventoryItem[]; trocados: number } {
+  const cls = classId ? dataRegistry.getClassById(classId) : undefined;
+  const bg = backgroundId ? dataRegistry.getBackgroundById(backgroundId) : undefined;
+
+  const classKitIds =
+    classId === 'combatente'
+      ? ['cota-malha', 'espada-longa', 'escudo-leve', 'machadinha']
+      : classId === 'especialista'
+        ? ['armadura-couro', 'adaga', 'arco-curto', 'aljava-flechas']
+        : classId === 'ocultista'
+          ? ['bastao-curto', 'bolsa-componentes', 'pocao-cura']
+          : [];
+
+  const classItems = classKitIds
+    .map((id) => dataRegistry.getEquipmentById(id))
+    .filter((d): d is EquipmentItemDefinition => Boolean(d))
+    .map((def) => toInventoryItem(def));
+
+  const backgroundItems = (bg?.recommendedEquipment ?? [])
+    .map(resolveRecommendedEntry)
+    .filter((item): item is InventoryItem => Boolean(item));
+
+  const classTrocados = parseDiceAverage(cls?.initialCurrencyDice);
+  const bgTrocados =
+    bg && !bg.currencyIsInItems ? parseDiceAverage(bg.initialCurrencyDice) : 0;
+  const trocados = classTrocados + bgTrocados || 20;
+
+  return {
+    items: [...classItems, ...backgroundItems],
+    trocados,
   };
 }
 
@@ -58,17 +132,8 @@ export function EquipmentStep({
   };
 
   const applyRecommendedKit = () => {
-    const kitIds =
-      state.classId === 'combatente'
-        ? ['cota-malha', 'espada-longa', 'escudo-leve', 'machadinha']
-        : state.classId === 'especialista'
-          ? ['armadura-couro', 'adaga', 'arco-curto', 'aljava-flechas']
-          : ['bastao-curto', 'bolsa-componentes', 'pocao-cura'];
-    const items = kitIds
-      .map((id) => dataRegistry.getEquipmentById(id))
-      .filter((d): d is EquipmentItemDefinition => Boolean(d))
-      .map(toInventoryItem);
-    onChange({ initialInventory: items, initialTrocados: 20 });
+    const kit = buildRecommendedKit(state.classId, state.backgroundId);
+    onChange({ initialInventory: kit.items, initialTrocados: kit.trocados });
   };
 
   const filtered = catalog.filter((item) =>
@@ -148,10 +213,14 @@ export function EquipmentStep({
             {inventory.map((it) => (
               <div
                 key={it.instanceId}
+                title={it.description}
                 className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs"
               >
-                <span className="font-medium">{it.name}</span>
-                <span className="text-muted">Vol {it.volume}</span>
+                <span className="font-medium">
+                  {it.name}
+                  {it.quantity > 1 ? ` ×${it.quantity}` : ''}
+                </span>
+                <span className="text-muted">Vol {it.volume * it.quantity}</span>
                 <button
                   type="button"
                   onClick={() => removeItem(it.instanceId)}

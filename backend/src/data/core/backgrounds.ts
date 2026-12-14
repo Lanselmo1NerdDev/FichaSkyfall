@@ -12,6 +12,15 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Item de até T$ 30 com símbolo da organização, contato influente local e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Item com Símbolo da Organização',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Item de até T$ 30 com o símbolo da organização (Agente de Organização).',
+      },
+    ],
     definingEvent:
       'Sempre que sua posição nessa organização trouxer riscos ou quando conseguir ocultar sua identidade, receba 1 ponto de catarse.',
     feature: {
@@ -38,6 +47,16 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Materiais ritualísticos (componentes de magias de CONTROLE), 1 poção de cura e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Materiais Ritualísticos (Controle)',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'MÁGICO'],
+        description: 'Componentes materiais para magias de CONTROLE (Agouro).',
+      },
+      { catalogId: 'pocao-cura' },
+    ],
     definingEvent:
       'Sempre que relacionarem você ao culto/entidade gerando problemas ou descobrir algo novo sobre suas marcas, receba 1 ponto de catarse.',
     feature: {
@@ -64,6 +83,29 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Carta oficial de linhagem, roupas finas, presente aristocrático (até T$ 30) e T$ 3d10+30.',
     initialCurrencyDice: '3d10+30',
+    recommendedEquipment: [
+      {
+        name: 'Carta Oficial de Linhagem',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Documento oficial comprovando linhagem nobre (Aristocrata).',
+      },
+      {
+        name: 'Roupas Finas',
+        category: 'vestimenta',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'VESTIMENTA'],
+        description: 'Trajes nobres de alta qualidade (Aristocrata).',
+      },
+      {
+        name: 'Presente Aristocrático',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Presente aristocrático de até T$ 30 (Aristocrata).',
+      },
+    ],
     definingEvent:
       'Sempre que seguir à risca um padrão social da nobreza ou seu comportamento colocá-lo em perigo, receba 1 ponto de catarse.',
     feature: {
@@ -86,6 +128,29 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Kit artístico (até T$ 20), obra de arte pessoal, roupas/fantasias de arte e T$ 3d6.',
     initialCurrencyDice: '3d6',
+    recommendedEquipment: [
+      {
+        name: 'Kit Artístico',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Kit artístico de até T$ 20 (Artista).',
+      },
+      {
+        name: 'Obra de Arte Pessoal',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Criação artística pessoal (Artista).',
+      },
+      {
+        name: 'Roupas / Fantasias de Arte',
+        category: 'vestimenta',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'VESTIMENTA'],
+        description: 'Roupas ou fantasias artísticas (Artista).',
+      },
+    ],
     definingEvent:
       'Sempre que suas produções artísticas o colocarem em perigo ou emocionarem alguém significativamente, receba 1 ponto de catarse.',
     feature: {
@@ -109,6 +174,23 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Kit de magitec, frasco alquímico não identificado, projeto magitec incompleto e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      { catalogId: 'kit-magitec' },
+      {
+        name: 'Frasco Alquímico Não Identificado',
+        category: 'consumivel',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'ALQUÍMICO'],
+        description: 'Substância alquímica não identificada (Assistente Magitec).',
+      },
+      {
+        name: 'Projeto Magitec Incompleto',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE', 'MAGITEC'],
+        description: 'Esboços e diagramas de um projeto magitec incompleto (Assistente Magitec).',
+      },
+    ],
     definingEvent:
       'Sempre que uma engenhoca colaborar significativamente com o grupo ou colocá-lo em perigo, receba 1 ponto de catarse.',
     feature: {
@@ -131,6 +213,24 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Roupas de viagem, armadilha de caça, corrente 3 m, 1 arma simples à escolha e T$ 3d6.',
     initialCurrencyDice: '3d6',
+    recommendedEquipment: [
+      { catalogId: 'roupas-viagem' },
+      {
+        name: 'Armadilha de Caça',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'EXPLORAÇÃO'],
+        description: 'Armadilha mecânica para captura de presas (Caçador).',
+      },
+      {
+        name: 'Corrente (3 m)',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'EXPLORAÇÃO'],
+        description: 'Corrente resistente de 3 metros (Caçador).',
+      },
+      { catalogId: 'lanca' },
+    ],
     definingEvent:
       'Sempre que caçar uma criatura à altura de suas habilidades ou for feito de presa, receba 1 ponto de catarse.',
     feature: {
@@ -153,6 +253,17 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Arma simples/marcial até T$ 15, armadura leve/escudo até T$ 20, baú com tesouro (até T$ 80) e T$ 3d6+30.',
     initialCurrencyDice: '3d6+30',
+    recommendedEquipment: [
+      { catalogId: 'adaga' },
+      { catalogId: 'escudo-leve' },
+      {
+        name: 'Baú com Tesouro (até T$ 80)',
+        category: 'item_geral',
+        volume: 2,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Baú com mercadorias ou tesouro avaliado em até T$ 80 (Comerciante).',
+      },
+    ],
     definingEvent:
       'Sempre que uma negociação contribuir significativamente com o grupo ou fechar um bom negócio, receba 1 ponto de catarse.',
     feature: {
@@ -175,6 +286,16 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Engenhoca contrabandeada (até T$ 150) com defeito, arma simples até T$ 20 e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Engenhoca Contrabandeada (com Defeito)',
+        category: 'magitec',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'MAGITEC'],
+        description: 'Engenhoca contrabandeada de até T$ 150 com defeito (Contrabandista).',
+      },
+      { catalogId: 'adaga' },
+    ],
     definingEvent:
       'Sempre que movimentar mercadorias ou pessoas por lugares proibidos, receba 1 ponto de catarse.',
     feature: {
@@ -197,6 +318,29 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Ingresso para festa exclusiva, anel com insígnia de família, roupas de festa e T$ 3d6+90.',
     initialCurrencyDice: '3d6+90',
+    recommendedEquipment: [
+      {
+        name: 'Ingresso para Festa Exclusiva',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Convite para festa exclusiva da alta sociedade (Cosmopolita).',
+      },
+      {
+        name: 'Anel com Insígnia de Família',
+        category: 'vestimenta',
+        volume: 0,
+        descriptors: ['ANTECEDENTE', 'JOIA'],
+        description: 'Anel com brasão familiar (Cosmopolita).',
+      },
+      {
+        name: 'Roupas de Festa',
+        category: 'vestimenta',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'VESTIMENTA'],
+        description: 'Trajes elegantes para festas e eventos sociais (Cosmopolita).',
+      },
+    ],
     definingEvent:
       'Sempre que seus contatos auxiliarem o grupo ou o colocarem em perigo, receba 1 ponto de catarse.',
     feature: {
@@ -219,6 +363,36 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Documentos de casos, identificação oficial, roupas discretas, Lampadinha quebrada (T$ 50 para consertar) e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Documentos de Casos',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Anotações e dossiês de investigações (Detetive).',
+      },
+      {
+        name: 'Identificação Oficial',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Credencial de investigador ou agente policial (Detetive).',
+      },
+      {
+        name: 'Roupas Discretas',
+        category: 'vestimenta',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'VESTIMENTA'],
+        description: 'Vestimenta comum e discreta para investigações (Detetive).',
+      },
+      {
+        name: 'Lampadinha Quebrada',
+        category: 'magitec',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'MAGITEC'],
+        description: 'Lampadinha quebrada — custa T$ 50 para consertar (Detetive).',
+      },
+    ],
     definingEvent:
       'Sempre que descobrir pista nova sobre seu caso não resolvido ou este o colocar em perigo, receba 1 ponto de catarse.',
     feature: {
@@ -241,6 +415,7 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Inicia com T$ 10d6+30; sua dívida total equivale a 10× esse valor.',
     initialCurrencyDice: '10d6+30',
+    recommendedEquipment: [],
     definingEvent:
       'Sempre que sua dívida o colocar em perigo, quitá-la ou contrair uma nova, receba 1 ponto de catarse.',
     feature: {
@@ -265,6 +440,23 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Mochila de livros/pergaminhos, compêndio de estudos, lanterna com fluido (5 cenas) e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Mochila de Livros e Pergaminhos',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Livros, pergaminhos e material de estudo (Erudito).',
+      },
+      {
+        name: 'Compêndio de Estudos',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Compêndio acadêmico de referência (Erudito).',
+      },
+      { catalogId: 'lanterna' },
+    ],
     definingEvent:
       'Sempre que descobrir informação nova sobre seu campo de estudo ou este o colocar em perigo, receba 1 ponto de catarse.',
     feature: {
@@ -288,6 +480,22 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Asas preservadas de fada guerreira, componentes para magias UTILITÁRIAS e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Asas Preservadas de Fada Guerreira',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE', 'FEÉRICO'],
+        description: 'Espécime preservado para estudo feérico (Estudioso Feérico).',
+      },
+      {
+        name: 'Componentes para Magias Utilitárias',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE', 'MÁGICO'],
+        description: 'Componentes materiais para magias UTILITÁRIAS (Estudioso Feérico).',
+      },
+    ],
     definingEvent:
       'Sempre que seu estudo sobre criaturas feéricas causar problemas ou render nova descoberta, receba 1 ponto de catarse.',
     feature: {
@@ -309,6 +517,22 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Lembrança do ato heroico, 1 equipamento inicial com Sigilo de 1º grau (1 carga restante) e T$ 2d6.',
     initialCurrencyDice: '2d6',
+    recommendedEquipment: [
+      {
+        name: 'Lembrança do Ato Heroico',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Recordação simbólica do feito heroico (Herói do Povo).',
+      },
+      {
+        name: 'Sigilo de 1º Grau (1 carga restante)',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE', 'MÁGICO'],
+        description: 'Aplicado a 1 equipamento inicial com 1 carga restante (Herói do Povo).',
+      },
+    ],
     definingEvent:
       'Sempre que resgatar alguém em perigo ou fizer sacrifícios por uma causa heroica, receba 1 ponto de catarse.',
     feature: {
@@ -331,6 +555,17 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Escudo leve ou pesado, kit de curandeiro, símbolo do juramento e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      { catalogId: 'escudo-leve' },
+      { catalogId: 'kit-primeiros-socorros' },
+      {
+        name: 'Símbolo do Juramento',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Insígnia ou objeto ligado ao seu juramento solene (Juramentado).',
+      },
+    ],
     definingEvent:
       'Sempre que se colocar em perigo para proteger os termos de seu juramento, receba 1 ponto de catarse.',
     feature: {
@@ -354,6 +589,17 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Arma simples (ou marcial se proficiente), kit de primeiros socorros, insígnia militar e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      { catalogId: 'lanca' },
+      { catalogId: 'kit-primeiros-socorros' },
+      {
+        name: 'Insígnia Militar',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Distintivo de patente ou unidade militar (Militar).',
+      },
+    ],
     definingEvent:
       'Sempre que seu passado bélico o prejudicar ou auxiliar o grupo taticamente, receba 1 ponto de catarse.',
     feature: {
@@ -377,6 +623,17 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Veículo pequeno quebrado guardado em porto/hangar/garagem, arma simples até T$ 20, lanterna e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Registro de Veículo Pequeno (Quebrado)',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Veículo pequeno quebrado guardado em porto, hangar ou garagem (Navegante).',
+      },
+      { catalogId: 'adaga' },
+      { catalogId: 'lanterna' },
+    ],
     definingEvent:
       'Sempre que seus conhecimentos auxiliarem em jornada ou iniciar uma Cena de Exploração, receba 1 ponto de catarse.',
     feature: {
@@ -400,6 +657,15 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Item de até T$ 20 ligado ao motivo de ser procurado e T$ 3d6+10.',
     initialCurrencyDice: '3d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Item Ligado ao Motivo da Fuga',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Item de até T$ 20 ligado ao motivo de ser procurado (Procurado).',
+      },
+    ],
     definingEvent:
       'Sempre que for reconhecido como procurado ou correr risco para ocultar quem é, receba 1 ponto de catarse.',
     feature: {
@@ -422,6 +688,23 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Mochila com ferramentas do ofício (até T$ 20), arma simples/marcial ligada ao trabalho, lembrança de esforço e T$ 6d6+10.',
     initialCurrencyDice: '6d6+10',
+    recommendedEquipment: [
+      {
+        name: 'Mochila com Ferramentas do Ofício',
+        category: 'item_geral',
+        volume: 1,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Ferramentas do ofício de até T$ 20 (Proletário).',
+      },
+      { catalogId: 'foice' },
+      {
+        name: 'Lembrança de Esforço',
+        category: 'item_geral',
+        volume: 0,
+        descriptors: ['ANTECEDENTE'],
+        description: 'Recordação pessoal do seu ofício e esforço (Proletário).',
+      },
+    ],
     definingEvent:
       'Sempre que sua experiência no ofício contribuir em uma cena, receba 1 ponto de catarse.',
     feature: {
@@ -444,6 +727,17 @@ export const CORE_BACKGROUNDS: readonly BackgroundDefinition[] = [
     initialEquipmentText:
       'Roupas de viajante regional e T$ 5d6+30 em equipamentos de exploração.',
     initialCurrencyDice: '5d6+30',
+    currencyIsInItems: true,
+    recommendedEquipment: [
+      { catalogId: 'roupas-viagem' },
+      {
+        name: 'Equipamentos de Exploração',
+        category: 'item_geral',
+        volume: 2,
+        descriptors: ['ANTECEDENTE', 'EXPLORAÇÃO'],
+        description: 'Kit de equipamentos de exploração no valor de T$ 5d6+30 (Viajante Intrépido).',
+      },
+    ],
     definingEvent:
       'Sempre que aprender algo novo sobre um local inédito, receba 1 ponto de catarse.',
     feature: {

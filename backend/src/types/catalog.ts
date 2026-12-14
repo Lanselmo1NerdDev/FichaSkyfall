@@ -124,6 +124,20 @@ export interface CurseDefinition {
   sheetActions?: SheetAction[];
 }
 
+export type RecommendedKitItem =
+  | {
+      catalogId: string;
+      quantity?: number;
+    }
+  | {
+      name: string;
+      category: EquipmentCategory;
+      volume: number;
+      quantity?: number;
+      descriptors?: string[];
+      description?: string;
+    };
+
 export interface BackgroundDefinition {
   id: string;
   name: string;
@@ -137,6 +151,8 @@ export interface BackgroundDefinition {
   languagesPick: number;
   initialEquipmentText: string;
   initialCurrencyDice: string; // Ex: "3d6+10"
+  currencyIsInItems?: boolean;
+  recommendedEquipment?: RecommendedKitItem[];
   definingEvent: string;
   feature: AbilityBlock;
   sheetBonuses?: SheetBonus[];
