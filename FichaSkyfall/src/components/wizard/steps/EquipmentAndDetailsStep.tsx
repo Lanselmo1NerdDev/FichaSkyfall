@@ -131,7 +131,7 @@ export function EquipmentStep({
             </span>
             <span
               className={`font-bold ${
-                usedVolume > maxVolume ? 'text-red-400' : 'text-accent'
+                usedVolume > maxVolume ? 'text-danger' : 'text-accent'
               }`}
             >
               Volume: {usedVolume} / {maxVolume}
@@ -155,7 +155,7 @@ export function EquipmentStep({
                 <button
                   type="button"
                   onClick={() => removeItem(it.instanceId)}
-                  className="text-muted hover:text-red-400 cursor-pointer"
+                  className="text-muted hover:text-danger cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

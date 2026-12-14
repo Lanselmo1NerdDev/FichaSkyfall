@@ -186,7 +186,7 @@ export function AttributesStep({
       </div>
 
       {rollError && (
-        <p className="text-xs text-red-400 bg-red-950/30 border border-red-500/40 rounded-md px-3 py-2">
+        <p className="text-xs skyfall-alert-danger rounded-md px-3 py-2">
           {rollError}
         </p>
       )}
@@ -213,9 +213,9 @@ export function AttributesStep({
             className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3 py-1.5 text-xs font-semibold hover:brightness-110 cursor-pointer disabled:opacity-60"
           >
             {rolling ? (
-              <Loader2 className="w-4 h-4 animate-spin text-accent" />
+              <Loader2 className="w-4 h-4 animate-spin text-plum-ribbon" />
             ) : (
-              <Dices className="w-4 h-4 text-accent" />
+              <Dices className="w-4 h-4 text-plum-ribbon" />
             )}
             Rolar 4d6 novamente
           </button>
@@ -285,7 +285,7 @@ export function AttributesStep({
       </div>
 
       {!fixedValidation.valid && (
-        <p className="text-xs text-red-400 bg-red-950/30 border border-red-500/40 rounded-md px-3 py-2">
+        <p className="text-xs skyfall-alert-danger rounded-md px-3 py-2">
           {fixedValidation.reason}
         </p>
       )}

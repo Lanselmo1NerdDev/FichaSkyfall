@@ -30,6 +30,11 @@ import {
   EquipmentStep,
 } from '@/components/wizard/steps/EquipmentAndDetailsStep';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
+import {
+  DiamondDivider,
+  ShatteredRibbon,
+  SkyfallDisplayText,
+} from '@/components/ui/SkyfallOrnaments';
 
 const STEP_LABELS: Record<CreationStepId, string> = {
   legacy: 'Legado',
@@ -244,28 +249,34 @@ export function WizardPage() {
       )}
 
       {evalError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/30 px-4 py-3 flex items-center gap-2 text-xs text-red-300">
+        <div className="rounded-lg skyfall-alert-danger px-4 py-3 flex items-center gap-2 text-xs">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{evalError}</span>
         </div>
       )}
 
       {/* Barra de Progresso */}
-      <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs uppercase tracking-widest text-accent font-semibold">
-            Assistente de Criação · Passo {currentIdx + 1} de {steps.length}
-          </span>
+      <div className="skyfall-card rounded-xl p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="-ml-5 sm:-ml-6">
+            <ShatteredRibbon variant="plum" size="md">
+              <SkyfallDisplayText
+                text={`Assistente de Criação · Passo ${currentIdx + 1} de ${steps.length}`}
+              />
+            </ShatteredRibbon>
+          </div>
           <button
             type="button"
             onClick={() => {
               clearWizardDraft();
             }}
-            className="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-primary dark:hover:text-accent cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Recomeçar
           </button>
         </div>
+
+        <DiamondDivider className="opacity-65" />
 
         <div className="flex flex-wrap gap-1.5">
           {steps.map((stepId, idx) => {
@@ -279,10 +290,10 @@ export function WizardPage() {
                 onClick={() => idx <= currentIdx && setStepIndex(idx)}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
                   active
-                    ? 'bg-primary text-primary-foreground border border-accent'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : done
-                      ? 'bg-surface-elevated text-accent border border-accent/40 cursor-pointer'
-                      : 'bg-surface-elevated/50 text-muted border border-border'
+                      ? 'bg-primary/15 text-primary dark:text-accent border border-primary/40 dark:border-accent/40 cursor-pointer'
+                      : 'bg-surface-elevated/60 text-muted border border-border'
                 }`}
               >
                 {idx + 1}. {STEP_LABELS[stepId]}
@@ -294,7 +305,7 @@ export function WizardPage() {
 
       {/* Corpo + Preview Lateral */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-8 rounded-lg border border-border bg-surface p-5 sm:p-6">
+        <section className="lg:col-span-8 skyfall-card rounded-xl p-5 sm:p-6">
           {currentStep === 'legacy' && (
             <LegacyStep
               state={state}
@@ -378,7 +389,7 @@ export function WizardPage() {
         </section>
 
         {/* Preview em Tempo Real (calculado pelo backend) */}
-        <aside className="lg:col-span-4 rounded-lg border border-border bg-surface p-5 space-y-4 lg:sticky lg:top-20">
+        <aside className="lg:col-span-4 skyfall-card rounded-xl p-5 space-y-4 lg:sticky lg:top-20">
           {currentStep === 'legacy' && (
             <div className="hidden lg:block space-y-2">
               {selectedLegacy && selectedCurse && (

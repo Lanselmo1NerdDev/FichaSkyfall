@@ -156,7 +156,7 @@ export function LevelUpModal({ sheet, onConfirm, onClose }: Props) {
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-sm">
           {error && (
-            <p className="text-xs text-red-400 bg-red-950/30 border border-red-500/40 rounded p-2.5">
+            <p className="text-xs skyfall-alert-danger rounded p-2.5">
               {error}
             </p>
           )}

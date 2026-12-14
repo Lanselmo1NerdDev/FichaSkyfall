@@ -150,7 +150,7 @@ export function ReferenceArtViewer({
 
         {/* Palco da imagem */}
         <div
-          className={`relative group w-full ${stageHeightClass} bg-[#f4eee7] flex items-center justify-center overflow-hidden`}
+          className={`relative group w-full ${stageHeightClass} bg-parchment-stage flex items-center justify-center overflow-hidden`}
         >
           {!isLoaded && (
             <div

@@ -409,7 +409,7 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
               <div className="rounded-md border border-border bg-surface-elevated p-2.5">
                 <div
                   className={`text-xl font-display font-bold ${
-                    sheet.computed.isOverloaded ? 'text-red-400' : 'text-foreground'
+                    sheet.computed.isOverloaded ? 'text-danger' : 'text-foreground'
                   }`}
                 >
                   {sheet.computed.effectiveDisplacement} m
@@ -421,7 +421,7 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
             </div>
 
             {sheet.computed.armorArcanePenaltyEp > 0 && (
-              <div className="rounded-md border border-amber-500/40 bg-amber-950/25 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
+              <div className="rounded-md skyfall-alert-warning px-3 py-2 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>
                   Armadura/Escudo equipados adicionam{' '}
@@ -438,19 +438,19 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
               <div className="rounded-lg border border-border bg-surface p-3.5 text-xs space-y-1.5">
                 {sheet.computed.immunities.length > 0 && (
                   <div>
-                    <strong className="text-emerald-400">Imunidades:</strong>{' '}
+                    <strong className="text-emerald-700 dark:text-emerald-400">Imunidades:</strong>{' '}
                     {sheet.computed.immunities.join(', ')}
                   </div>
                 )}
                 {sheet.computed.resistances.length > 0 && (
                   <div>
-                    <strong className="text-sky-400">Resistências:</strong>{' '}
+                    <strong className="text-sky-700 dark:text-sky-400">Resistências:</strong>{' '}
                     {sheet.computed.resistances.join(', ')}
                   </div>
                 )}
                 {sheet.computed.vulnerabilities.length > 0 && (
                   <div>
-                    <strong className="text-red-400">Vulnerabilidades:</strong>{' '}
+                    <strong className="text-danger">Vulnerabilidades:</strong>{' '}
                     {sheet.computed.vulnerabilities.join(', ')}
                   </div>
                 )}
@@ -482,7 +482,7 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
                           <div>
                             <span className="font-semibold text-sm">{atk.name}</span>
                             {!atk.isProficient && (
-                              <span className="ml-1.5 text-[10px] text-red-400">
+                              <span className="ml-1.5 text-[10px] text-danger font-semibold">
                                 (Sem prof.)
                               </span>
                             )}
@@ -708,7 +708,7 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
                 <span className="text-muted font-semibold">Volume de Carga</span>
                 <strong
                   className={
-                    sheet.computed.isOverloaded ? 'text-red-400' : 'text-accent'
+                    sheet.computed.isOverloaded ? 'text-danger' : 'text-accent'
                   }
                 >
                   {sheet.computed.usedVolume} / {sheet.computed.maxVolume}
@@ -717,7 +717,7 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
               <div className="h-2 rounded-full bg-surface-elevated overflow-hidden">
                 <div
                   className={`h-full ${
-                    sheet.computed.isOverloaded ? 'bg-red-500' : 'bg-accent'
+                    sheet.computed.isOverloaded ? 'bg-danger' : 'bg-accent'
                   }`}
                   style={{
                     width: `${Math.min(
@@ -734,7 +734,7 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
                 <span className="text-muted font-semibold">Fragmentos Arcanos</span>
                 <strong
                   className={
-                    sheet.computed.isOverFragmentLimit ? 'text-red-400' : 'text-accent'
+                    sheet.computed.isOverFragmentLimit ? 'text-danger' : 'text-accent'
                   }
                 >
                   {sheet.computed.usedArcaneFragments} / {sheet.computed.arcaneFragmentLimit}

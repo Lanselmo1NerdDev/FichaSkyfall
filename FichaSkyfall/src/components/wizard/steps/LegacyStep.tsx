@@ -162,16 +162,16 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
                 }
                 className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
                   active
-                    ? 'border-red-400 bg-red-950/30 ring-1 ring-red-400'
-                    : 'border-border bg-surface-elevated hover:border-red-400/50'
+                    ? 'border-danger bg-danger/10 ring-1 ring-danger'
+                    : 'border-border bg-surface-elevated hover:border-danger/50'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="font-display font-bold text-sm">{curse.name}</span>
-                  {active && <Check className="w-4 h-4 text-red-400" />}
+                  {active && <Check className="w-4 h-4 text-danger" />}
                 </div>
                 <p className="text-xs text-muted mt-1">{curse.summary}</p>
-                <p className="text-[11px] text-red-300 mt-2 flex items-start gap-1">
+                <p className="text-[11px] text-danger mt-2 flex items-start gap-1">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <span>{curse.curseDrawback}</span>
                 </p>

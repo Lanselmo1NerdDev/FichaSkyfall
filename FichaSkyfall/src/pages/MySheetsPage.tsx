@@ -12,6 +12,10 @@ import {
 import { dataRegistry } from '@/data/registry';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import type { ClassId } from '@/types';
+import {
+  ShatteredBadge,
+  SkyfallSectionHeader,
+} from '@/components/ui/SkyfallOrnaments';
 
 function formatRelativeDate(iso: string): string {
   const date = new Date(iso);
@@ -57,25 +61,25 @@ export function MySheetsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground">
-            Minhas Fichas
-          </h1>
-          <p className="text-sm text-muted">
-            {sheets.length === 0
-              ? 'Nenhuma ficha salva localmente ainda.'
-              : `${sheets.length} ${sheets.length === 1 ? 'personagem salvo' : 'personagens salvos'} neste dispositivo.`}
-          </p>
-        </div>
-
-        <Link
-          to="/criar"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-semibold shadow transition"
-        >
-          <FilePlus2 className="w-4 h-4" />
-          Nova Ficha
-        </Link>
+      <header className="space-y-2">
+        <SkyfallSectionHeader
+          eyebrow="Arquivo de Personagens"
+          title="Minhas Fichas"
+          action={
+            <Link
+              to="/criar"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-primary hover:brightness-110 text-primary-foreground text-xs sm:text-sm font-display uppercase tracking-wider font-bold shadow transition"
+            >
+              <FilePlus2 className="w-4 h-4" />
+              Nova Ficha
+            </Link>
+          }
+        />
+        <p className="text-sm text-muted">
+          {sheets.length === 0
+            ? 'Nenhuma ficha salva localmente ainda.'
+            : `${sheets.length} ${sheets.length === 1 ? 'personagem salva' : 'personagens salvas'} neste dispositivo.`}
+        </p>
       </header>
 
       {sheets.length > 0 && (
@@ -147,14 +151,14 @@ export function MySheetsPage() {
             return (
               <article
                 key={sheet.id}
-                className="rounded-xl border border-border bg-surface hover:border-accent/50 transition flex flex-col justify-between overflow-hidden"
+                className="skyfall-card rounded-xl hover:border-primary dark:hover:border-accent transition flex flex-col justify-between overflow-hidden"
               >
                 <div className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <Link
                         to={`/ficha/${sheet.id}`}
-                        className="font-display font-bold text-lg text-foreground hover:text-accent transition block truncate"
+                        className="font-display font-bold text-lg text-foreground hover:text-primary dark:hover:text-accent transition block truncate"
                       >
                         {sheet.name}
                       </Link>
@@ -164,9 +168,9 @@ export function MySheetsPage() {
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 text-xs font-bold px-2.5 py-0.5 rounded bg-primary/25 text-accent border border-primary/50">
-                      Nv. {sheet.level}
-                    </span>
+                    <ShatteredBadge className="w-9 h-10 text-xs">
+                      {sheet.level}
+                    </ShatteredBadge>
                   </div>
 
                   <div className="space-y-1 text-xs">
