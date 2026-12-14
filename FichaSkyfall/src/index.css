@@ -13,6 +13,7 @@
   --color-foreground: #241720;
   --color-muted: #624d5a;
   --color-danger: #b42336;
+  --color-success: #15803d;
   --color-link: #6d245d;
 
   /* Tokens específicos do design editorial do livro Skyfall */
@@ -22,6 +23,11 @@
   --color-plum-box-muted: #dbc8d6;
   --color-plum-ribbon: #e3d6e0;
   --color-plum-ribbon-foreground: #561e49;
+  --color-crimson-box: #4b1222;
+  --color-crimson-box-foreground: #fdf4f6;
+  --color-crimson-box-muted: #e6c6cf;
+  --color-crimson-ribbon: #f3d7de;
+  --color-crimson-ribbon-foreground: #5e1326;
   --color-ornament: #b9a7b2;
   --color-parchment-stage: #f3ede4;
 
@@ -54,6 +60,7 @@
   --color-foreground: #f4ecf2;
   --color-muted: #bca4b7;
   --color-danger: #f06c7e;
+  --color-success: #4ade80;
   --color-link: #e1bed8;
 
   --color-plum-box: #2c1026;
@@ -62,6 +69,11 @@
   --color-plum-box-muted: #d6bfd0;
   --color-plum-ribbon: #dfd1dc;
   --color-plum-ribbon-foreground: #4c1941;
+  --color-crimson-box: #350c18;
+  --color-crimson-box-foreground: #fceff2;
+  --color-crimson-box-muted: #dfc0c9;
+  --color-crimson-ribbon: #eccad3;
+  --color-crimson-ribbon-foreground: #4c0f1f;
   --color-ornament: #6f4666;
   --color-parchment-stage: #f2ece3;
 }
@@ -151,6 +163,17 @@ h3,
   box-shadow: 0 12px 30px -14px rgba(42, 12, 35, 0.55);
 }
 
+/* Variante carmesim editorial para Maldições */
+.skyfall-callout-crimson {
+  position: relative;
+  background-color: var(--color-crimson-box);
+  color: var(--color-crimson-box-foreground);
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(245, 186, 200, 0.18) 0%, transparent 42%),
+    linear-gradient(160deg, rgba(154, 34, 58, 0.28) 0%, rgba(44, 8, 18, 0.52) 100%);
+  box-shadow: 0 12px 30px -14px rgba(72, 12, 28, 0.58);
+}
+
 /* Padrão de borda de losangos em cadeia (◇◇◇) */
 .skyfall-diamond-rule {
   height: 9px;
@@ -194,6 +217,12 @@ h3,
   border: 1px solid color-mix(in srgb, var(--color-danger) 42%, transparent);
   background-color: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
   color: var(--color-danger);
+}
+
+.skyfall-alert-success {
+  border: 1px solid color-mix(in srgb, var(--color-success) 45%, transparent);
+  background-color: color-mix(in srgb, var(--color-success) 11%, var(--color-surface));
+  color: var(--color-success);
 }
 
 .skyfall-alert-warning {

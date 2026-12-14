@@ -104,16 +104,32 @@ export function ShatteredRibbon({
   className = '',
 }: {
   children: ReactNode;
-  variant?: 'plum' | 'lavender';
+  variant?: 'plum' | 'lavender' | 'crimson' | 'rose';
   icon?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) {
-  const isPlum = variant === 'plum';
-  const fillClass = isPlum ? 'fill-primary' : 'fill-plum-ribbon';
-  const bgClass = isPlum
-    ? 'bg-primary text-primary-foreground'
-    : 'bg-plum-ribbon text-plum-ribbon-foreground';
+  const variantStyles = {
+    plum: {
+      fill: 'fill-primary',
+      bg: 'bg-primary text-primary-foreground',
+    },
+    lavender: {
+      fill: 'fill-plum-ribbon',
+      bg: 'bg-plum-ribbon text-plum-ribbon-foreground',
+    },
+    crimson: {
+      fill: 'fill-danger',
+      bg: 'bg-danger text-white',
+    },
+    rose: {
+      fill: 'fill-crimson-ribbon',
+      bg: 'bg-crimson-ribbon text-crimson-ribbon-foreground',
+    },
+  }[variant];
+
+  const fillClass = variantStyles.fill;
+  const bgClass = variantStyles.bg;
 
   const padClass =
     size === 'sm'
@@ -154,9 +170,11 @@ export function ShatteredRibbon({
  */
 export function ShatteredBadge({
   children,
+  tone = 'plum',
   className = '',
 }: {
   children: ReactNode;
+  tone?: 'plum' | 'crimson';
   className?: string;
 }) {
   return (
@@ -166,7 +184,9 @@ export function ShatteredBadge({
       <svg
         viewBox="0 0 54 60"
         aria-hidden="true"
-        className="w-full h-full fill-primary drop-shadow-xs"
+        className={`w-full h-full drop-shadow-xs ${
+          tone === 'crimson' ? 'fill-danger' : 'fill-primary'
+        }`}
       >
         <polygon points="4,5 22,9 46,2 51,38 37,48 4,38" />
         <polygon points="5,42 22,47 13,56 7,49" />
@@ -230,8 +250,47 @@ export function SkyfallSectionHeader({
 }
 
 /**
- * Caixa de destaque em ameixa inspirada na caixa "PRONOMES" do Livro Básico:
- * fundo ameixa estrelado, moldura interna geométrica de losangos e faixa estilhaçada lavanda no topo.
+ * Subtítulo editorial interno de cartão com losango vazado e filete degradê.
+ */
+export function SkyfallSubheader({
+  title,
+  count,
+  tone = 'default',
+  className = '',
+}: {
+  title: string;
+  count?: number;
+  tone?: 'default' | 'danger';
+  className?: string;
+}) {
+  const accentText =
+    tone === 'danger' ? 'text-danger' : 'text-primary dark:text-accent';
+  const diamondBorder =
+    tone === 'danger' ? 'border-danger/70' : 'border-primary/70 dark:border-accent/70';
+
+  return (
+    <div className={`flex items-center gap-2 ${className}`}>
+      <span
+        aria-hidden="true"
+        className={`w-1.5 h-1.5 rotate-45 border shrink-0 ${diamondBorder}`}
+      />
+      <h3
+        className={`font-display text-[11px] font-bold uppercase tracking-[0.12em] shrink-0 ${accentText}`}
+      >
+        {title}
+        {count !== undefined ? ` (${count})` : ''}
+      </h3>
+      <span
+        aria-hidden="true"
+        className="h-px flex-1 bg-gradient-to-r from-border via-border/60 to-transparent"
+      />
+    </div>
+  );
+}
+
+/**
+ * Caixa de destaque em ameixa (ou carmesim para Maldições) inspirada na caixa "PRONOMES" do Livro Básico:
+ * fundo estrelado, moldura interna geométrica de losangos e faixa estilhaçada no topo.
  */
 export function SkyfallCalloutBox({
   title,
@@ -239,28 +298,49 @@ export function SkyfallCalloutBox({
   className = '',
   showGlyph = true,
   headerRight,
+  tone = 'plum',
+  size = 'md',
 }: {
   title: string;
   children: ReactNode;
   className?: string;
   showGlyph?: boolean;
   headerRight?: ReactNode;
+  tone?: 'plum' | 'crimson';
+  size?: 'md' | 'sm';
 }) {
+  const isCrimson = tone === 'crimson';
+  const isCompact = size === 'sm';
+
   return (
     <section
-      className={`skyfall-callout rounded-2xl p-2 flex flex-col ${className}`}
+      className={`${
+        isCrimson ? 'skyfall-callout-crimson' : 'skyfall-callout'
+      } rounded-2xl ${isCompact ? 'p-1.5' : 'p-2'} flex flex-col ${className}`}
     >
       {/* Moldura interna com linhas de losangos em fluxo próprio (sem sobrepor o texto) */}
-      <div className="relative flex-1 flex flex-col rounded-xl border border-plum-ribbon/40 px-4 sm:px-5 pt-2.5 pb-2.5 gap-3">
+      <div
+        className={`relative flex-1 flex flex-col rounded-xl border ${
+          isCrimson ? 'border-crimson-ribbon/40' : 'border-plum-ribbon/40'
+        } ${
+          isCompact
+            ? 'px-3.5 sm:px-4 pt-2 pb-2 gap-2'
+            : 'px-4 sm:px-5 pt-2.5 pb-2.5 gap-3'
+        }`}
+      >
         <div
           aria-hidden="true"
           className="h-[7px] w-full opacity-55 skyfall-diamond-rule-light shrink-0"
         />
 
-        <div className="relative -ml-6 sm:-ml-7 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`relative ${
+            isCompact ? '-ml-5 sm:-ml-6' : '-ml-6 sm:-ml-7'
+          } flex flex-wrap items-center justify-between gap-2`}
+        >
           <ShatteredRibbon
-            variant="lavender"
-            size="md"
+            variant={isCrimson ? 'rose' : 'lavender'}
+            size={isCompact ? 'sm' : 'md'}
             icon={showGlyph ? <SkyfallGlyph className="w-4 h-4" /> : undefined}
           >
             <SkyfallDisplayText text={title} />
@@ -268,13 +348,21 @@ export function SkyfallCalloutBox({
           {headerRight}
         </div>
 
-        <div className="relative flex-1 text-plum-box-foreground/95 text-sm leading-relaxed">
+        <div
+          className={`relative flex-1 ${
+            isCrimson
+              ? 'text-crimson-box-foreground/95'
+              : 'text-plum-box-foreground/95'
+          } text-sm leading-relaxed`}
+        >
           {children}
         </div>
 
         <div
           aria-hidden="true"
-          className="h-[7px] w-full opacity-55 skyfall-diamond-rule-light shrink-0 mt-1"
+          className={`h-[7px] w-full opacity-55 skyfall-diamond-rule-light shrink-0 ${
+            isCompact ? 'mt-0.5' : 'mt-1'
+          }`}
         />
       </div>
     </section>
