@@ -9,57 +9,83 @@ function rollDie(sides: number, rng: RngFn = Math.random): number {
 
 /**
  * Executa uma rolagem de Skyfall RPG (d20 com Vantagem/Desvantagem, Crítico 20,
- * Erro Crítico 1, verificação de Ampliar X+ ou rolagem customizada XdY).
+ * Erro Crítico 1, verificação de Ampliar X+ ou rolagem customizada XdY com soma
+ * ou Vantagem/Desvantagem em qualquer dado).
  */
 export function rollDice(
   spec: DiceRollSpec,
   rng: RngFn = Math.random
 ): DiceRollResult {
-  const advantage = spec.advantage ?? 'normal';
-  const isD20Roll = spec.kind === 'test' || spec.kind === 'attack';
+  const isD20Kind = spec.kind === 'test' || spec.kind === 'attack';
+  const count = spec.diceCount ?? 1;
+  const sides = spec.diceSides ?? (isD20Kind ? 20 : 6);
+  // Crítico (20 natural) e Falha Crítica (1 natural) avaliam apenas o dado base 1d20 antes do modificador
+  const isSingleD20Roll = spec.kind !== 'catharsis' && count === 1 && sides === 20;
 
-  if (isD20Roll) {
-    const rolls =
-      advantage === 'normal'
-        ? [rollDie(20, rng)]
-        : [rollDie(20, rng), rollDie(20, rng)];
+  // Catarse sempre rola 1d6 normal (p. 21-22)
+  const advantage =
+    spec.kind === 'catharsis' ? 'normal' : (spec.advantage ?? 'normal');
 
-    const chosenRoll =
-      advantage === 'advantage'
-        ? Math.max(...rolls)
-        : advantage === 'disadvantage'
-          ? Math.min(...rolls)
-          : rolls[0]!;
+  if (advantage !== 'normal') {
+    if (count === 1) {
+      const rolls = [rollDie(sides, rng), rollDie(sides, rng)];
+      const chosenRoll =
+        advantage === 'advantage' ? Math.max(...rolls) : Math.min(...rolls);
+      const total = chosenRoll + spec.modifier;
 
-    const total = chosenRoll + spec.modifier;
-    const isCriticalHit = chosenRoll === 20;
-    const isCriticalMiss = chosenRoll === 1;
-    const triggeredAmplify =
-      typeof spec.amplifyThreshold === 'number'
-        ? chosenRoll >= spec.amplifyThreshold
-        : false;
+      return {
+        id: crypto.randomUUID(),
+        timestamp: new Date().toISOString(),
+        label: spec.label,
+        kind: spec.kind,
+        diceCount: count,
+        diceSides: sides,
+        rolls,
+        chosenRoll,
+        modifier: spec.modifier,
+        catharsisInterventions: [],
+        total,
+        naturalD20: isSingleD20Roll ? chosenRoll : undefined,
+        isCriticalHit: isSingleD20Roll ? chosenRoll === 20 : false,
+        isCriticalMiss: isSingleD20Roll ? chosenRoll === 1 : false,
+        triggeredAmplify:
+          isSingleD20Roll && typeof spec.amplifyThreshold === 'number'
+            ? chosenRoll >= spec.amplifyThreshold
+            : false,
+        amplifyThreshold: isSingleD20Roll ? spec.amplifyThreshold : undefined,
+        advantage,
+      };
+    }
+
+    // Múltiplos dados com Vantagem/Desvantagem: rola dois conjuntos de NdX e escolhe a maior/menor soma
+    const setA = Array.from({ length: count }, () => rollDie(sides, rng));
+    const setB = Array.from({ length: count }, () => rollDie(sides, rng));
+    const sumA = setA.reduce((a, b) => a + b, 0);
+    const sumB = setB.reduce((a, b) => a + b, 0);
+    const pickA = advantage === 'advantage' ? sumA >= sumB : sumA <= sumB;
+    const chosenSet = pickA ? setA : setB;
+    const chosenRoll = pickA ? sumA : sumB;
 
     return {
       id: crypto.randomUUID(),
       timestamp: new Date().toISOString(),
       label: spec.label,
       kind: spec.kind,
-      rolls,
+      diceCount: count,
+      diceSides: sides,
+      rolls: chosenSet,
+      rollSets: [setA, setB],
       chosenRoll,
       modifier: spec.modifier,
       catharsisInterventions: [],
-      total,
-      naturalD20: chosenRoll,
-      isCriticalHit,
-      isCriticalMiss,
-      triggeredAmplify,
-      amplifyThreshold: spec.amplifyThreshold,
+      total: chosenRoll + spec.modifier,
+      isCriticalHit: false,
+      isCriticalMiss: false,
+      triggeredAmplify: false,
       advantage,
     };
   }
 
-  const count = spec.diceCount ?? 1;
-  const sides = spec.diceSides ?? 6;
   const rolls = Array.from({ length: count }, () => rollDie(sides, rng));
   const sum = rolls.reduce((a, b) => a + b, 0);
 
@@ -68,14 +94,21 @@ export function rollDice(
     timestamp: new Date().toISOString(),
     label: spec.label,
     kind: spec.kind,
+    diceCount: count,
+    diceSides: sides,
     rolls,
     chosenRoll: sum,
     modifier: spec.modifier,
     catharsisInterventions: [],
     total: sum + spec.modifier,
-    isCriticalHit: false,
-    isCriticalMiss: false,
-    triggeredAmplify: false,
+    naturalD20: isSingleD20Roll ? sum : undefined,
+    isCriticalHit: isSingleD20Roll ? sum === 20 : false,
+    isCriticalMiss: isSingleD20Roll ? sum === 1 : false,
+    triggeredAmplify:
+      isSingleD20Roll && typeof spec.amplifyThreshold === 'number'
+        ? sum >= spec.amplifyThreshold
+        : false,
+    amplifyThreshold: isSingleD20Roll ? spec.amplifyThreshold : undefined,
     advantage: 'normal',
   };
 }

@@ -87,6 +87,143 @@ describe('Descansos (p. 60), Rolador de Dados & Catarse (p. 21) e Persistência 
     expect(withCatharsis.triggeredAmplify).toBe(true);
   });
 
+  it('aplica Vantagem e Desvantagem em outros dados (d4, d6, d100) e soma múltiplos dados (ex: 8d6)', () => {
+    const seq = (values: number[]) => {
+      let i = 0;
+      return () => values[i++ % values.length]!;
+    };
+
+    // 1d6 com Vantagem: rola 2 (0.2*6=1.2->2) e 6 (0.9*6=5.4->6) → escolhe 6
+    const advD6 = rollDice(
+      {
+        label: '1d6',
+        kind: 'custom',
+        diceCount: 1,
+        diceSides: 6,
+        modifier: 2,
+        advantage: 'advantage',
+      },
+      seq([0.2, 0.9])
+    );
+    expect(advD6.rolls).toEqual([2, 6]);
+    expect(advD6.chosenRoll).toBe(6);
+    expect(advD6.total).toBe(8);
+    expect(advD6.advantage).toBe('advantage');
+    expect(advD6.diceSides).toBe(6);
+    expect(advD6.diceCount).toBe(1);
+
+    // 1d100 com Desvantagem: rola 75 e 19 → escolhe 19
+    const disadvD100 = rollDice(
+      {
+        label: '1d100',
+        kind: 'custom',
+        diceCount: 1,
+        diceSides: 100,
+        modifier: 0,
+        advantage: 'disadvantage',
+      },
+      seq([0.74, 0.18])
+    );
+    expect(disadvD100.rolls).toEqual([75, 19]);
+    expect(disadvD100.chosenRoll).toBe(19);
+    expect(disadvD100.total).toBe(19);
+    expect(disadvD100.advantage).toBe('disadvantage');
+
+    // 8d6 normal: soma os 8 dados
+    const damage8d6 = rollDice(
+      {
+        label: '8d6',
+        kind: 'custom',
+        diceCount: 8,
+        diceSides: 6,
+        modifier: 3,
+        advantage: 'normal',
+      },
+      seq([0.0, 0.2, 0.4, 0.5, 0.7, 0.9, 0.5, 0.9]) // [1, 2, 3, 4, 5, 6, 4, 6] = 31
+    );
+    expect(damage8d6.rolls).toEqual([1, 2, 3, 4, 5, 6, 4, 6]);
+    expect(damage8d6.chosenRoll).toBe(31);
+    expect(damage8d6.total).toBe(34);
+    expect(damage8d6.advantage).toBe('normal');
+
+    // 2d6 com Vantagem: rola dois conjuntos ([1, 2] = 3 vs [5, 6] = 11) → escolhe 11
+    const adv2d6 = rollDice(
+      {
+        label: '2d6',
+        kind: 'custom',
+        diceCount: 2,
+        diceSides: 6,
+        modifier: 0,
+        advantage: 'advantage',
+      },
+      seq([0.0, 0.2, 0.7, 0.9])
+    );
+    expect(adv2d6.rollSets).toEqual([
+      [1, 2],
+      [5, 6],
+    ]);
+    expect(adv2d6.chosenRoll).toBe(11);
+    expect(adv2d6.total).toBe(11);
+    expect(adv2d6.advantage).toBe('advantage');
+
+    // Catarse (1d6) sempre ignora vantagem/desvantagem
+    const catharsisRoll = rollDice(
+      {
+        label: 'Catarse → PE Temporários (1d6)',
+        kind: 'catharsis',
+        diceCount: 1,
+        diceSides: 6,
+        modifier: 0,
+        advantage: 'advantage',
+      },
+      seq([0.5, 0.9])
+    );
+    expect(catharsisRoll.rolls).toEqual([4]);
+    expect(catharsisRoll.advantage).toBe('normal');
+  });
+
+  it('marca sucesso crítico (20) e falha crítica (1) somente pelo valor natural do d20 antes do modificador', () => {
+    // 18 no dado + 2 = 20 total → NÃO é sucesso crítico
+    const nonCrit20 = rollDice(
+      { label: '1d20', kind: 'test', diceCount: 1, diceSides: 20, modifier: 2 },
+      () => 17 / 20
+    );
+    expect(nonCrit20.chosenRoll).toBe(18);
+    expect(nonCrit20.total).toBe(20);
+    expect(nonCrit20.isCriticalHit).toBe(false);
+    expect(nonCrit20.isCriticalMiss).toBe(false);
+
+    // 3 no dado - 2 = 1 total → NÃO é falha crítica
+    const nonCrit1 = rollDice(
+      { label: '1d20', kind: 'test', diceCount: 1, diceSides: 20, modifier: -2 },
+      () => 2 / 20
+    );
+    expect(nonCrit1.chosenRoll).toBe(3);
+    expect(nonCrit1.total).toBe(1);
+    expect(nonCrit1.isCriticalHit).toBe(false);
+    expect(nonCrit1.isCriticalMiss).toBe(false);
+
+    // 20 natural no dado - 3 = 17 total → É sucesso crítico
+    const nat20WithNegMod = rollDice(
+      { label: '1d20', kind: 'test', diceCount: 1, diceSides: 20, modifier: -3 },
+      () => 19 / 20
+    );
+    expect(nat20WithNegMod.chosenRoll).toBe(20);
+    expect(nat20WithNegMod.total).toBe(17);
+    expect(nat20WithNegMod.isCriticalHit).toBe(true);
+    expect(nat20WithNegMod.isCriticalMiss).toBe(false);
+
+    // 1 natural no dado + 4 = 5 total → É falha crítica
+    const nat1WithPosMod = rollDice(
+      { label: '1d20', kind: 'test', diceCount: 1, diceSides: 20, modifier: 4 },
+      () => 0
+    );
+    expect(nat1WithPosMod.chosenRoll).toBe(1);
+    expect(nat1WithPosMod.total).toBe(5);
+    expect(nat1WithPosMod.isCriticalHit).toBe(false);
+    expect(nat1WithPosMod.isCriticalMiss).toBe(true);
+  });
+
   it('gera pool de atributos Convencional respeitando soma mínima +6 (p. 154)', () => {
     const pool = rollAttributePool('rolled');
     expect(pool.modifiers).toHaveLength(6);

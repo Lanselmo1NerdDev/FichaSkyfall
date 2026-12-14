@@ -130,7 +130,10 @@ export const catharsisRequestSchema = z.object({
     timestamp: z.string(),
     label: z.string(),
     kind: diceKindSchema,
+    diceCount: z.number().int().min(1).max(100).optional(),
+    diceSides: z.number().int().min(2).max(1000).optional(),
     rolls: z.array(z.number()),
+    rollSets: z.array(z.array(z.number())).optional(),
     chosenRoll: z.number(),
     modifier: z.number(),
     catharsisInterventions: z.array(

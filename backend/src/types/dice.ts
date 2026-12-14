@@ -24,7 +24,10 @@ export interface DiceRollResult {
   timestamp: string;
   label: string;
   kind: DiceRollSpec['kind'];
+  diceCount?: number;
+  diceSides?: number;
   rolls: number[];
+  rollSets?: number[][];
   chosenRoll: number;
   modifier: number;
   catharsisInterventions: CatharsisIntervention[];
