@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dices, Flame, Minus, Plus, Trash2, X } from 'lucide-react';
+import { Dices, Flame, Minus, Plus, Swords, Trash2, X } from 'lucide-react';
 import { useDiceStore } from '@/store/useDiceStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import type { DiceRollResult } from '@/types';
@@ -24,7 +24,64 @@ function getHistoryDieSides(item: DiceRollResult): StandardDieSides | undefined 
   return undefined;
 }
 
+function splitDamageAlternatives(formula: string): string[] {
+  const trimmed = formula.trim();
+  if (!trimmed) return [];
+  if (!trimmed.includes('/')) return [trimmed];
+
+  const sharedModMatch = trimmed.match(
+    /^(\d+d\d+)\s*\/\s*(\d+d\d+)(\s*[+-]\s*\d+)?$/i
+  );
+  if (sharedModMatch) {
+    const mod = sharedModMatch[3] ? sharedModMatch[3].replace(/\s+/g, '') : '';
+    return [`${sharedModMatch[1]}${mod}`, `${sharedModMatch[2]}${mod}`];
+  }
+
+  return trimmed
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function doubleFormulaDice(formula: string): string {
+  return formula.replace(/(\d+)d(\d+)/gi, (_, count: string, sides: string) => {
+    return `${Number.parseInt(count, 10) * 2}d${sides}`;
+  });
+}
+
+function getEffectiveAttackRollValue(item: DiceRollResult): number {
+  const catharsisSum = item.catharsisInterventions.reduce(
+    (sum, c) => sum + (c.mode === 'add' ? c.dieRoll : -c.dieRoll),
+    0
+  );
+  const base =
+    typeof item.naturalD20 === 'number' ? item.naturalD20 : item.chosenRoll;
+  return base + catharsisSum;
+}
+
+function isAmplifyActiveForAttack(item: DiceRollResult): boolean {
+  if (typeof item.amplifyThreshold === 'number') {
+    return getEffectiveAttackRollValue(item) >= item.amplifyThreshold;
+  }
+  return item.triggeredAmplify;
+}
+
+function getDamageLabelFromAttack(item: DiceRollResult): string {
+  const weaponName = item.label.replace(/^Ataque:\s*/i, '').trim() || item.label;
+  return item.damageType ? `Dano: ${weaponName} (${item.damageType})` : `Dano: ${weaponName}`;
+}
+
 function formatRollBreakdown(item: DiceRollResult): string {
+  if (item.diceGroups && item.diceGroups.length > 0) {
+    return item.diceGroups
+      .map((group) => {
+        const diceExpr = `${group.diceCount}d${group.diceSides}`;
+        const labelSuffix = group.label ? ` (${group.label})` : '';
+        return `${diceExpr}${labelSuffix}: [${group.rolls.join(', ')}]`;
+      })
+      .join(' + ');
+  }
+
   const advantageLabel =
     item.advantage === 'advantage' ? 'Vantagem' : 'Desvantagem';
 
@@ -350,6 +407,39 @@ export function DiceTray() {
                     : item.isCriticalMiss
                       ? 'critical-miss'
                       : 'normal';
+                  const damageAlternatives =
+                    item.kind === 'attack' && item.damageDiceFormula
+                      ? splitDamageAlternatives(item.damageDiceFormula)
+                      : [];
+                  const effectiveAttackValue =
+                    item.kind === 'attack'
+                      ? getEffectiveAttackRollValue(item)
+                      : undefined;
+                  const attackAmplifyActive =
+                    item.kind === 'attack' &&
+                    Boolean(item.amplifyDamageFormula) &&
+                    isAmplifyActiveForAttack(item);
+                  const cleanAmplifyFormula = item.amplifyDamageFormula
+                    ?.trim()
+                    .replace(/^\+/, '');
+                  const previewAmplifyDice = cleanAmplifyFormula
+                    ? item.isCriticalHit
+                      ? doubleFormulaDice(cleanAmplifyFormula)
+                      : cleanAmplifyFormula
+                    : undefined;
+                  const damageAmplifyDetails = [
+                    previewAmplifyDice ? `+${previewAmplifyDice}` : null,
+                    typeof item.attackRollValue === 'number'
+                      ? `Ataque ${item.attackRollValue}`
+                      : null,
+                  ].filter(Boolean);
+                  const damageAmplifyBadge = `AMPLIAR${
+                    item.amplifyThreshold ? ` ${item.amplifyThreshold}+` : ''
+                  }${
+                    damageAmplifyDetails.length > 0
+                      ? ` (${damageAmplifyDetails.join(' · ')})`
+                      : ''
+                  }`;
                   return (
                     <div
                       key={item.id}
@@ -365,10 +455,10 @@ export function DiceTray() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
-                            {dieSides && (
+                            {dieSides ? (
                               <DiceIcon
                                 sides={dieSides}
-                                className={`w-4 h-4 ${
+                                className={`w-4 h-4 shrink-0 ${
                                   item.isCriticalHit
                                     ? 'text-success'
                                     : item.isCriticalMiss
@@ -376,7 +466,15 @@ export function DiceTray() {
                                       : 'text-primary dark:text-accent'
                                 }`}
                               />
-                            )}
+                            ) : item.kind === 'damage' ? (
+                              <Swords
+                                className={`w-4 h-4 shrink-0 ${
+                                  item.isCriticalHit
+                                    ? 'text-success'
+                                    : 'text-primary dark:text-accent'
+                                }`}
+                              />
+                            ) : null}
                             <span className="truncate">{item.label}</span>
                           </p>
                           <p className="text-xs text-muted break-words">
@@ -410,7 +508,9 @@ export function DiceTray() {
                         <div className="flex flex-wrap gap-1.5">
                           {item.isCriticalHit && (
                             <span className="px-2 py-0.5 rounded bg-emerald-700 dark:bg-emerald-400 text-white dark:text-emerald-950 text-[11px] font-bold">
-                              SUCESSO CRÍTICO (20)
+                              {item.kind === 'damage'
+                                ? 'DANO CRÍTICO (2× DADOS)'
+                                : 'SUCESSO CRÍTICO (20)'}
                             </span>
                           )}
                           {item.isCriticalMiss && (
@@ -420,7 +520,9 @@ export function DiceTray() {
                           )}
                           {item.triggeredAmplify && (
                             <span className="px-2 py-0.5 rounded bg-primary text-primary-foreground text-[11px] font-bold">
-                              AMPLIAR {item.amplifyThreshold}+ ATIVADO!
+                              {item.kind === 'damage'
+                                ? damageAmplifyBadge
+                                : `AMPLIAR ${item.amplifyThreshold}+ ATIVADO!`}
                             </span>
                           )}
                         </div>
@@ -444,6 +546,71 @@ export function DiceTray() {
                           </button>
                         </div>
                       </div>
+
+                      {damageAlternatives.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-border/50">
+                          {damageAlternatives.map((formula) => {
+                            const displayedBase = item.isCriticalHit
+                              ? doubleFormulaDice(formula)
+                              : formula;
+                            const formulaPreview =
+                              attackAmplifyActive && previewAmplifyDice
+                                ? `${displayedBase} + ${previewAmplifyDice} Ampliar`
+                                : displayedBase;
+                            const actionPrefix =
+                              damageAlternatives.length > 1
+                                ? item.isCriticalHit
+                                  ? 'Dano Crítico'
+                                  : 'Dano'
+                                : item.isCriticalHit
+                                  ? 'Rolar Dano Crítico'
+                                  : 'Rolar Dano';
+                            const buttonTitle =
+                              item.amplifyThreshold && cleanAmplifyFormula
+                                ? attackAmplifyActive
+                                  ? `Inclui Ampliar ${item.amplifyThreshold}+ (+${previewAmplifyDice}) com base no dado de ataque (${effectiveAttackValue})`
+                                  : `Ampliar ${item.amplifyThreshold}+ não ativado no ataque (dado: ${effectiveAttackValue})`
+                                : `Rolar dano da arma (${formulaPreview})`;
+
+                            return (
+                              <button
+                                key={formula}
+                                type="button"
+                                title={buttonTitle}
+                                onClick={() => {
+                                  void roll({
+                                    label: getDamageLabelFromAttack(item),
+                                    kind: 'damage',
+                                    modifier: 0,
+                                    advantage: 'normal',
+                                    damageDiceFormula: formula,
+                                    damageType: item.damageType,
+                                    amplifyThreshold: item.amplifyThreshold,
+                                    amplifyDamageFormula: cleanAmplifyFormula,
+                                    attackRollValue: effectiveAttackValue,
+                                    attackNaturalD20: item.naturalD20,
+                                    includeAmplifyDamage: attackAmplifyActive,
+                                    isCriticalDamage: item.isCriticalHit,
+                                  }).catch(() => {});
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                  attackAmplifyActive || item.isCriticalHit
+                                    ? 'bg-primary text-primary-foreground hover:brightness-110'
+                                    : 'border border-primary/45 bg-primary/10 text-primary dark:text-accent hover:bg-primary/20'
+                                }`}
+                              >
+                                <Swords className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {actionPrefix} ({formulaPreview})
+                                  {item.damageType && damageAlternatives.length === 1
+                                    ? ` · ${item.damageType}`
+                                    : ''}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })

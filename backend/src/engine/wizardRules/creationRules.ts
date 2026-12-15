@@ -304,6 +304,7 @@ export function buildInitialSheet(
       ...(state.intBonusTrickChoices ?? []),
     ],
     customAbilities: [],
+    customEffects: [],
     inventory: state.initialInventory ?? [],
     wornClothingSlots: {},
     currency: {
@@ -322,6 +323,7 @@ export function buildInitialSheet(
       deathSavesFailed: initialDeathSavesFailed,
       shortRestsSinceLong: 0,
       activeConditionIds: [],
+      activeEffects: [],
     },
     actionHistory: [],
     appliedBonuses: [],

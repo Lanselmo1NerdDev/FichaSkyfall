@@ -10,10 +10,20 @@ import {
   Edit3,
   FileDown,
   Loader2,
+  Sparkles,
   Undo2,
 } from 'lucide-react';
-import type { SkyfallSheet } from '@/types';
-import { dataRegistry } from '@/data/registry';
+import type { CustomEffectTemplate, SkyfallSheet } from '@/types';
+import {
+  activateEffectOnSheet,
+  buildEffectSpecFromCustomTemplate,
+  clearAllActiveEffects,
+  dataRegistry,
+  deactivateEffectOnSheet,
+  resolveActivationOptions,
+  type CatalogActiveEffectSpec,
+  type ResolvedActivationOption,
+} from '@/data';
 import {
   fetchCloudSheetById,
   isSupabaseConfigured,
@@ -25,6 +35,8 @@ import { useSheetsStore } from '@/store/useSheetsStore';
 import { AttributesProtectionsGrid } from '@/components/sheet/AttributesProtectionsGrid';
 import { VitalsAndTrackers } from '@/components/sheet/VitalsAndTrackers';
 import { SheetTabs } from '@/components/sheet/SheetTabs';
+import { ActiveEffectsModal } from '@/components/sheet/ActiveEffectsModal';
+import { ActivationOptionsModal } from '@/components/sheet/ActivationOptionsModal';
 import { RestModal } from '@/components/sheet/RestModal';
 import { EditOverridesDrawer } from '@/components/sheet/EditOverridesDrawer';
 import { PdfExportModal } from '@/components/sheet/PdfExportModal';
@@ -52,6 +64,15 @@ export function SheetPage() {
   const [showEdit, setShowEdit] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
+  const [activeEffectsModalTab, setActiveEffectsModalTab] = useState<
+    'active' | 'add' | 'custom' | null
+  >(null);
+  const [pendingActivation, setPendingActivation] = useState<{
+    spec: CatalogActiveEffectSpec;
+    options: ResolvedActivationOption[];
+    spendEp: boolean;
+  } | null>(null);
+  const [effectToast, setEffectToast] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncSavedToast, setSyncSavedToast] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -198,10 +219,133 @@ export function SheetPage() {
     .map(([cid, lvl]) => `${cid.charAt(0).toUpperCase() + cid.slice(1)} ${lvl}`)
     .join(' / ');
 
+  const showEffectNotification = (message: string) => {
+    setEffectToast(message);
+    window.setTimeout(() => {
+      setEffectToast((prev) => (prev === message ? null : prev));
+    }, 3000);
+  };
+
+  const executeActivateSpec = (
+    spec: CatalogActiveEffectSpec,
+    options?: { spendEp?: boolean }
+  ): { ok: boolean; error?: string } => {
+    const res = activateEffectOnSheet(sheet, spec, options);
+    if (!res.ok) {
+      setActionError(res.error ?? 'Não foi possível ativar a habilidade.');
+      return { ok: false, error: res.error };
+    }
+    setActionError(null);
+    void handlePersist(res.sheet);
+    const parts: string[] = [];
+    if (res.epSpent > 0) parts.push(`-${res.epSpent} PE`);
+    if (res.instantSummary) parts.push(res.instantSummary);
+    const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+    showEffectNotification(
+      res.addedEffect
+        ? `✨ ${spec.name} ativado na ficha${suffix}`
+        : `✨ ${spec.name} usado${suffix}`
+    );
+    return { ok: true };
+  };
+
+  const handleActivateSpec = (
+    spec: CatalogActiveEffectSpec,
+    options?: { spendEp?: boolean }
+  ): { ok: boolean; error?: string; pendingSelection?: boolean } => {
+    const spendEp = options?.spendEp !== false;
+    const activationOptions = resolveActivationOptions(sheet, spec, { spendEp });
+
+    if (activationOptions.length > 1) {
+      setActionError(null);
+      setPendingActivation({ spec, options: activationOptions, spendEp });
+      return { ok: true, pendingSelection: true };
+    }
+
+    return executeActivateSpec(
+      activationOptions[0]?.resolvedSpec ?? spec,
+      options
+    );
+  };
+
+  const handleDeactivateEffect = (idOrSourceId: string) => {
+    const target = (sheet.session.activeEffects ?? []).find(
+      (e) => e.id === idOrSourceId || e.sourceId === idOrSourceId
+    );
+    const next = deactivateEffectOnSheet(sheet, idOrSourceId);
+    void handlePersist(next);
+    if (target) {
+      showEffectNotification(`Efeito "${target.name}" desativado.`);
+    }
+  };
+
+  const handleClearAllEffects = () => {
+    const next = clearAllActiveEffects(sheet);
+    void handlePersist(next);
+    showEffectNotification('Todos os efeitos ativos foram desativados.');
+  };
+
+  const handleSaveCustomEffects = (
+    nextTemplates: CustomEffectTemplate[],
+    activateTemplate?: CustomEffectTemplate,
+    spendEp = true
+  ): { ok: boolean; error?: string } => {
+    let working: SkyfallSheet = {
+      ...sheet,
+      customEffects: nextTemplates,
+    };
+
+    if (activateTemplate) {
+      const spec = buildEffectSpecFromCustomTemplate(activateTemplate);
+      const res = activateEffectOnSheet(working, spec, { spendEp });
+      if (!res.ok) {
+        setActionError(res.error ?? 'PE insuficiente para ativar este efeito.');
+        return { ok: false, error: res.error };
+      }
+      working = res.sheet;
+      showEffectNotification(
+        res.epSpent > 0
+          ? `✨ ${activateTemplate.name} ativado (-${res.epSpent} PE)`
+          : `✨ ${activateTemplate.name} ativado na ficha`
+      );
+    }
+
+    setActionError(null);
+    void handlePersist(working);
+    return { ok: true };
+  };
+
+  const activeEffectsCount = sheet.session.activeEffects?.length ?? 0;
+
   const displayError = actionError ?? engineError;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 relative">
+      {/* Botão flutuante de acesso rápido aos Efeitos Ativos (✨) */}
+      <button
+        type="button"
+        onClick={() => setActiveEffectsModalTab('active')}
+        aria-label={`Abrir Efeitos Ativos (${activeEffectsCount} ativos)`}
+        title="Efeitos Ativos — gerenciar bônus e habilidades temporárias"
+        className="fixed right-4 top-20 z-30 w-12 h-12 rounded-xl bg-danger text-white shadow-lg shadow-danger/30 border border-white/20 flex items-center justify-center hover:brightness-110 active:scale-95 transition cursor-pointer"
+      >
+        <Sparkles className="w-6 h-6" />
+        {activeEffectsCount > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-surface text-danger border-2 border-danger text-[11px] font-display font-extrabold flex items-center justify-center tabular-nums shadow-xs">
+            {activeEffectsCount}
+          </span>
+        )}
+      </button>
+
+      {effectToast && (
+        <div
+          role="status"
+          className="fixed right-4 top-36 z-30 max-w-xs rounded-lg border border-primary/40 bg-surface shadow-xl px-3.5 py-2 text-xs font-semibold text-foreground flex items-center gap-2"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          <span>{effectToast}</span>
+        </div>
+      )}
       {isRemoteMasterView && (
         <div className="rounded-lg border border-accent/40 bg-accent/10 px-4 py-2.5 text-xs text-accent flex items-center justify-between gap-2">
           <span>
@@ -342,6 +486,8 @@ export function SheetPage() {
         onUpdate={(next) => {
           void handlePersist(next);
         }}
+        onOpenActiveEffects={(tab = 'active') => setActiveEffectsModalTab(tab)}
+        onDeactivateEffect={handleDeactivateEffect}
       />
 
       {/* Abas */}
@@ -350,9 +496,37 @@ export function SheetPage() {
         onUpdate={(next) => {
           void handlePersist(next);
         }}
+        onActivateSpec={handleActivateSpec}
+        onDeactivateEffect={handleDeactivateEffect}
+        onOpenActiveEffects={(tab = 'active') => setActiveEffectsModalTab(tab)}
       />
 
       {/* Modais */}
+      {activeEffectsModalTab && (
+        <ActiveEffectsModal
+          sheet={sheet}
+          initialTab={activeEffectsModalTab}
+          onActivateSpec={handleActivateSpec}
+          onDeactivateEffect={handleDeactivateEffect}
+          onClearAllEffects={handleClearAllEffects}
+          onSaveCustomEffects={handleSaveCustomEffects}
+          onClose={() => setActiveEffectsModalTab(null)}
+        />
+      )}
+      {pendingActivation && (
+        <ActivationOptionsModal
+          sheet={sheet}
+          spec={pendingActivation.spec}
+          options={pendingActivation.options}
+          spendEp={pendingActivation.spendEp}
+          onConfirm={(chosen) => {
+            const spendEp = pendingActivation.spendEp;
+            setPendingActivation(null);
+            executeActivateSpec(chosen.resolvedSpec, { spendEp });
+          }}
+          onClose={() => setPendingActivation(null)}
+        />
+      )}
       {showRest && (
         <RestModal
           sheet={sheet}

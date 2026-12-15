@@ -87,6 +87,20 @@ export function computeProtectionsStep(
       breakdown.push({ label: 'Ajuste manual', value: manualAdj });
     }
 
+    // Piso mínimo de Proteções físicas concedido por efeitos ativos (ex.: Pele-Casca = 16)
+    if (isPhysical) {
+      for (const effect of sheet.session.activeEffects ?? []) {
+        if (
+          typeof effect.minPhysicalProtection === 'number' &&
+          total < effect.minPhysicalProtection
+        ) {
+          const delta = effect.minPhysicalProtection - total;
+          total = effect.minPhysicalProtection;
+          breakdown.push({ label: effect.name, value: delta });
+        }
+      }
+    }
+
     protections[attr] = { total, proficient, breakdown };
   }
 

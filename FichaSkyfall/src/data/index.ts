@@ -10,3 +10,4 @@ export { CORE_PATHS } from './core/paths';
 export { CORE_DEITIES } from './core/deities';
 export { CORE_EQUIPMENT } from './core/equipment';
 export { CORE_SPELLS } from './core/spells';
+export * from './activeEffectsCatalog';

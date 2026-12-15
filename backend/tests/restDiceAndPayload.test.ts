@@ -224,6 +224,113 @@ describe('Descansos (p. 60), Rolador de Dados & Catarse (p. 21) e Persistência 
     expect(nat1WithPosMod.isCriticalMiss).toBe(true);
   });
 
+  it('rola dano de arma considerando o valor do dado de ataque para Ampliar e dobra dados no crítico', () => {
+    const seq = (values: number[]) => {
+      let i = 0;
+      return () => values[i++ % values.length]!;
+    };
+
+    // Ataque preserva metadados da arma para rolagem de dano subsequente
+    const attack = rollDice(
+      {
+        label: 'Ataque: Espada Longa',
+        kind: 'attack',
+        modifier: 2,
+        amplifyThreshold: 15,
+        damageDiceFormula: '1d8+3',
+        damageType: 'Cortante',
+        amplifyDamageFormula: '1d6',
+      },
+      () => 15 / 20 // rola 16 no d20 -> ativa Ampliar 15+
+    );
+    expect(attack.naturalD20).toBe(16);
+    expect(attack.triggeredAmplify).toBe(true);
+    expect(attack.damageDiceFormula).toBe('1d8+3');
+    expect(attack.damageType).toBe('Cortante');
+    expect(attack.amplifyDamageFormula).toBe('1d6');
+
+    // Dano com attackRollValue 16 (>= 15) → inclui 1d6 de Ampliar automaticamente!
+    // 1d8 rola 5 (0.5*8=4->5), 1d6 rola 4 (0.5*6=3->4), mod +3 → total 12
+    const amplifiedDamage = rollDice(
+      {
+        label: 'Dano: Espada Longa (Cortante)',
+        kind: 'damage',
+        modifier: 0,
+        damageDiceFormula: '1d8+3',
+        damageType: 'Cortante',
+        amplifyThreshold: 15,
+        amplifyDamageFormula: '1d6',
+        attackRollValue: 16,
+      },
+      seq([0.5, 0.5])
+    );
+    expect(amplifiedDamage.triggeredAmplify).toBe(true);
+    expect(amplifiedDamage.diceGroups).toHaveLength(2);
+    expect(amplifiedDamage.diceGroups?.[0]).toMatchObject({
+      diceCount: 1,
+      diceSides: 8,
+      rolls: [5],
+      subtotal: 5,
+    });
+    expect(amplifiedDamage.diceGroups?.[1]).toMatchObject({
+      label: 'Ampliar 15+',
+      diceCount: 1,
+      diceSides: 6,
+      rolls: [4],
+      subtotal: 4,
+    });
+    expect(amplifiedDamage.modifier).toBe(3);
+    expect(amplifiedDamage.total).toBe(12);
+
+    // Dano com attackRollValue 12 (< 15) → NÃO inclui Ampliar
+    const normalDamage = rollDice(
+      {
+        label: 'Dano: Espada Longa (Cortante)',
+        kind: 'damage',
+        modifier: 0,
+        damageDiceFormula: '1d8+3',
+        damageType: 'Cortante',
+        amplifyThreshold: 15,
+        amplifyDamageFormula: '1d6',
+        attackRollValue: 12,
+      },
+      seq([0.5, 0.9])
+    );
+    expect(normalDamage.triggeredAmplify).toBe(false);
+    expect(normalDamage.diceGroups).toHaveLength(1);
+    expect(normalDamage.rolls).toEqual([5]);
+    expect(normalDamage.total).toBe(8);
+
+    // Crítico (20 natural) com Ampliar 15+: dobra dados da arma (2d8) e de Ampliar (2d6), sem dobrar +3
+    const critDamage = rollDice(
+      {
+        label: 'Dano: Espada Longa (Cortante)',
+        kind: 'damage',
+        modifier: 0,
+        damageDiceFormula: '1d8+3',
+        damageType: 'Cortante',
+        amplifyThreshold: 15,
+        amplifyDamageFormula: '1d6',
+        attackRollValue: 20,
+        attackNaturalD20: 20,
+        isCriticalDamage: true,
+      },
+      seq([0.5, 0.75, 0.5, 0.9]) // d8: [5, 7], d6: [4, 6] => 12 + 10 + 3 = 25
+    );
+    expect(critDamage.isCriticalHit).toBe(true);
+    expect(critDamage.triggeredAmplify).toBe(true);
+    expect(critDamage.diceGroups?.[0]?.rolls).toEqual([5, 7]);
+    expect(critDamage.diceGroups?.[1]?.rolls).toEqual([4, 6]);
+    expect(critDamage.modifier).toBe(3);
+    expect(critDamage.total).toBe(25);
+
+    // Intervenção de Catarse no dano soma normalmente e preserva diceGroups/triggeredAmplify
+    const damageWithCatharsis = applyCatharsisToRoll(amplifiedDamage, 'add', () => 0.5);
+    expect(damageWithCatharsis.total).toBe(16);
+    expect(damageWithCatharsis.triggeredAmplify).toBe(true);
+    expect(damageWithCatharsis.diceGroups).toHaveLength(2);
+  });
+
   it('gera pool de atributos Convencional respeitando soma mínima +6 (p. 154)', () => {
     const pool = rollAttributePool('rolled');
     expect(pool.modifiers).toHaveLength(6);

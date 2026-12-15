@@ -27,6 +27,16 @@ export function recalculateSheet(sheet: SkyfallSheet): SkyfallSheet {
     advancedPathIds: Array.from(new Set(sheet.advancedPathIds)),
     spellIds: Array.from(new Set(sheet.spellIds)),
     trickIds: Array.from(new Set(sheet.trickIds)),
+    customEffects: Array.isArray(sheet.customEffects) ? sheet.customEffects : [],
+    session: {
+      ...sheet.session,
+      activeConditionIds: Array.isArray(sheet.session.activeConditionIds)
+        ? sheet.session.activeConditionIds
+        : [],
+      activeEffects: Array.isArray(sheet.session.activeEffects)
+        ? sheet.session.activeEffects
+        : [],
+    },
   };
 
   // Step 1: Coleta limpa de todos os SheetBonuses
@@ -103,6 +113,7 @@ export function recalculateSheet(sheet: SkyfallSheet): SkyfallSheet {
       size: combatStep.size,
       baseDisplacement: combatStep.baseDisplacement,
       effectiveDisplacement: combatStep.effectiveDisplacement,
+      displacementBreakdown: combatStep.displacementBreakdown,
       specialMovements: combatStep.specialMovements,
       usedVolume: combatStep.usedVolume,
       maxVolume: combatStep.maxVolume,

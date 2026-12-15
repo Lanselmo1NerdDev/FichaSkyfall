@@ -1,6 +1,7 @@
 import type {
   AttributeKey,
   AttributeRecord,
+  BonusBreakdownEntry,
   ComputedAttack,
   CreatureSize,
   SheetBonus,
@@ -20,6 +21,7 @@ export interface CombatStepResult {
   size: CreatureSize;
   baseDisplacement: number;
   effectiveDisplacement: number;
+  displacementBreakdown: BonusBreakdownEntry[];
   specialMovements: Partial<Record<'natacao' | 'escalada' | 'voo' | 'escavar', number>>;
   usedVolume: number;
   maxVolume: number;
@@ -48,24 +50,64 @@ export function computeCombatStep(
     heritage?.sizeOverride ??
     (legacy?.size === 'Pequeno ou Médio' ? 'Médio' : legacy?.size ?? 'Médio');
 
-  // Deslocamento base + herança + bônus
-  let baseDisplacement =
-    (legacy?.displacement ?? 9) + (heritage?.displacementBonus ?? 0);
+  // Deslocamento base + herança + bônus (incluindo efeitos ativos)
+  const legacyMove = legacy?.displacement ?? 9;
+  const displacementBreakdown: BonusBreakdownEntry[] = [
+    { label: legacy?.name ? `Legado (${legacy.name})` : 'Base', value: legacyMove },
+  ];
+  let baseDisplacement = legacyMove;
+
+  if (heritage?.displacementBonus) {
+    baseDisplacement += heritage.displacementBonus;
+    displacementBreakdown.push({
+      label: `Herança (${heritage.name})`,
+      value: heritage.displacementBonus,
+    });
+  }
 
   for (const bonus of bonuses) {
     if (bonus.target.type !== 'Displacement') continue;
     if (!isBonusConditionActive(bonus.condition, sheet, effectiveAttributes)) continue;
-    baseDisplacement += resolveModifierValue(
+    const val = resolveModifierValue(
       bonus.modifier,
       sheet,
       effectiveAttributes,
       proficiencyBonus
     );
+    if (val !== 0) {
+      baseDisplacement += val;
+      displacementBreakdown.push({ label: bonus.source.label, value: val });
+    }
   }
 
   if (typeof sheet.manualOverrides?.displacement === 'number') {
+    const delta = sheet.manualOverrides.displacement - baseDisplacement;
     baseDisplacement = sheet.manualOverrides.displacement;
+    if (delta !== 0) {
+      displacementBreakdown.push({ label: 'Ajuste manual', value: delta });
+    }
   }
+
+  // Multiplicadores temporários de deslocamento (ex.: Velocidade de Enoch ×2)
+  for (const effect of sheet.session.activeEffects ?? []) {
+    if (
+      typeof effect.displacementMultiplier === 'number' &&
+      effect.displacementMultiplier > 0 &&
+      effect.displacementMultiplier !== 1
+    ) {
+      const multiplied = Math.round(baseDisplacement * effect.displacementMultiplier * 10) / 10;
+      const delta = Math.round((multiplied - baseDisplacement) * 10) / 10;
+      baseDisplacement = multiplied;
+      if (delta !== 0) {
+        displacementBreakdown.push({
+          label: `${effect.name} (×${effect.displacementMultiplier})`,
+          value: delta,
+        });
+      }
+    }
+  }
+
+  baseDisplacement = Math.max(0, baseDisplacement);
 
   const specialMovements = { ...(heritage?.specialMovements ?? {}) };
 
@@ -93,7 +135,11 @@ export function computeCombatStep(
   const isAboveHardVolumeLimit = usedVolume > maxVolume * 2;
 
   // Sobrecarga reduz deslocamento pela metade (p. 219); Contido/Atordoado reduz a 0
-  const hasZeroMoveCondition = sheet.session.activeConditionIds.some(
+  const allConditionIds = [
+    ...(sheet.session.activeConditionIds ?? []),
+    ...(sheet.session.activeEffects ?? []).flatMap((e) => e.grantedConditionIds ?? []),
+  ];
+  const hasZeroMoveCondition = allConditionIds.some(
     (c) => c === 'contido' || c === 'atordoado' || c === 'paralisado' || c === 'inconsciente' || c === 'petrificado'
   );
   let effectiveDisplacement = baseDisplacement;
@@ -101,6 +147,16 @@ export function computeCombatStep(
     effectiveDisplacement = 0;
   } else if (isOverloaded) {
     effectiveDisplacement = Math.floor((baseDisplacement / 2) * 10) / 10;
+  }
+
+  // Movimentos especiais concedidos por efeitos ativos (ex.: Aspecto Aracnoide)
+  for (const effect of sheet.session.activeEffects ?? []) {
+    for (const mov of effect.specialMovements ?? []) {
+      const val = mov.matchTerrestrial ? effectiveDisplacement : (mov.value ?? 0);
+      if (val > 0) {
+        specialMovements[mov.kind] = Math.max(specialMovements[mov.kind] ?? 0, val);
+      }
+    }
   }
 
   // Iniciativa (p. 40): DES + bônus
@@ -209,6 +265,8 @@ export function computeCombatStep(
         range: item.range,
         descriptors: item.descriptors,
         amplifyNote,
+        amplifyThreshold: powerfulAttack?.threshold,
+        amplifyBonusDice: powerfulAttack?.bonusDice,
       };
     });
 
@@ -217,6 +275,7 @@ export function computeCombatStep(
     size,
     baseDisplacement,
     effectiveDisplacement,
+    displacementBreakdown,
     specialMovements,
     usedVolume,
     maxVolume,

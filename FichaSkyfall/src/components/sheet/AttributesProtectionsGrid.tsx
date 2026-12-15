@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dices, HelpCircle, Shield } from 'lucide-react';
+import { Dices, HelpCircle, Shield, Sparkles } from 'lucide-react';
 import { useDiceStore } from '@/store/useDiceStore';
 import type { AttributeKey, SkyfallSheet } from '@/types';
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LABELS } from '@/types';
@@ -11,6 +11,17 @@ interface Props {
 export function AttributesProtectionsGrid({ sheet }: Props) {
   const { roll } = useDiceStore();
   const [inspectAttr, setInspectAttr] = useState<AttributeKey | null>(null);
+  const activeEffectNames = new Set(
+    (sheet.session.activeEffects ?? []).map((e) => e.name)
+  );
+  const activeAttrEffects = new Set<AttributeKey>(
+    (sheet.appliedBonuses ?? [])
+      .filter(
+        (b): b is typeof b & { target: { type: 'Attribute'; attribute: AttributeKey } } =>
+          b.source.type === 'active_effect' && b.target.type === 'Attribute'
+      )
+      .map((b) => b.target.attribute)
+  );
 
   return (
     <div className="space-y-2">
@@ -18,6 +29,10 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
         {ATTRIBUTE_KEYS.map((attr) => {
           const value = sheet.computed.effectiveAttributes[attr];
           const prot = sheet.computed.protections[attr];
+          const attrBoosted = activeAttrEffects.has(attr);
+          const protBoosted = prot.breakdown.some((b) =>
+            activeEffectNames.has(b.label)
+          );
           return (
             <div
               key={attr}
@@ -38,25 +53,51 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
               >
                 <div className="flex items-center justify-center gap-1 text-xs font-bold uppercase tracking-wider text-muted group-hover:text-accent">
                   <span>{attr}</span>
+                  {attrBoosted && (
+                    <Sparkles
+                      className="w-3 h-3 text-amber-500"
+                      aria-label="Modificado por efeito ativo"
+                    />
+                  )}
                   <Dices className="w-3 h-3 opacity-60 group-hover:opacity-100" />
                 </div>
-                <div className="text-3xl font-display font-bold text-foreground group-hover:text-accent transition">
+                <div
+                  className={`text-3xl font-display font-bold group-hover:text-accent transition ${
+                    attrBoosted
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-foreground'
+                  }`}
+                >
                   {value >= 0 ? `+${value}` : value}
                 </div>
               </button>
 
               <div
                 className={`rounded-md border px-2 py-1.5 flex items-center justify-between text-xs ${
-                  prot.proficient
-                    ? 'border-accent/60 bg-primary/25'
-                    : 'border-border bg-surface-elevated'
+                  protBoosted
+                    ? 'border-emerald-600/60 bg-emerald-600/12'
+                    : prot.proficient
+                      ? 'border-accent/60 bg-primary/25'
+                      : 'border-border bg-surface-elevated'
                 }`}
               >
                 <span className="inline-flex items-center gap-1 text-muted">
                   <Shield className="w-3.5 h-3.5 text-accent" /> Prot.
                 </span>
                 <div className="flex items-center gap-1">
-                  <strong className="text-sm">{prot.total}</strong>
+                  {protBoosted && (
+                    <Sparkles
+                      className="w-3 h-3 text-amber-500"
+                      aria-label="Proteção modificada por efeito ativo"
+                    />
+                  )}
+                  <strong
+                    className={`text-sm ${
+                      protBoosted ? 'text-emerald-700 dark:text-emerald-300' : ''
+                    }`}
+                  >
+                    {prot.total}
+                  </strong>
                   <button
                     type="button"
                     onClick={() => setInspectAttr(inspectAttr === attr ? null : attr)}
