@@ -34,7 +34,11 @@ import {
   summarizeActiveEffectBadges,
   type CatalogActiveEffectSpec,
 } from '@/data';
-import { SkyfallDisplayText } from '@/components/ui/SkyfallOrnaments';
+import {
+  DiamondDivider,
+  SkyfallDisplayText,
+  SkyfallSubheader,
+} from '@/components/ui/SkyfallOrnaments';
 
 type ModalTab = 'active' | 'add' | 'custom';
 
@@ -221,7 +225,6 @@ export function ActiveEffectsModal({
       return;
     }
 
-    // Se o usuário preencheu o campo de modificador mas esqueceu de clicar em "+ Modificador", inclui automaticamente
     let finalBonuses = [...customBonuses];
     if (finalBonuses.length === 0) {
       const parsed = Number.parseFloat(draftValue.replace(',', '.'));
@@ -298,8 +301,8 @@ export function ActiveEffectsModal({
         key={`${spec.sourceKind}-${spec.sourceId}`}
         className={`rounded-lg border p-3 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           active
-            ? 'border-danger/60 bg-danger/5 dark:bg-danger/10'
-            : 'border-border bg-surface-elevated/60 hover:border-primary/40 dark:hover:border-accent/40'
+            ? 'border-primary/60 dark:border-accent/60 bg-primary/10 dark:bg-primary/25'
+            : 'border-border bg-surface-elevated/60 hover:border-primary/45 dark:hover:border-accent/45'
         }`}
       >
         <div className="space-y-1 min-w-0">
@@ -308,7 +311,7 @@ export function ActiveEffectsModal({
               {spec.name}
             </span>
             {upgradeable && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-bold">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-plum-box dark:text-plum-ribbon border border-primary/25 dark:border-accent/30 font-bold">
                 Aprimorável
               </span>
             )}
@@ -323,7 +326,7 @@ export function ActiveEffectsModal({
               </span>
             )}
             {spec.epCost > 0 && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary dark:text-accent font-bold">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/12 dark:bg-primary/35 text-primary dark:text-plum-ribbon font-bold tabular-nums">
                 {effectiveCost > spec.epCost
                   ? `${effectiveCost} PE (${spec.epCost} + ${effectiveCost - spec.epCost} armadura)`
                   : `${spec.epCost} PE`}
@@ -336,7 +339,7 @@ export function ActiveEffectsModal({
               {badges.map((b) => (
                 <span
                   key={b}
-                  className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                  className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
                 >
                   {b}
                 </span>
@@ -362,7 +365,7 @@ export function ActiveEffectsModal({
           }
           className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold shrink-0 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
             active
-              ? 'bg-danger text-white hover:brightness-110'
+              ? 'border border-primary/50 dark:border-accent/50 bg-surface text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
               : 'bg-primary text-primary-foreground hover:brightness-110'
           }`}
         >
@@ -394,46 +397,55 @@ export function ActiveEffectsModal({
       aria-modal="true"
       aria-labelledby="active-effects-modal-title"
     >
-      <div className="w-full max-w-2xl rounded-xl border border-border bg-surface shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-        {/* Cabeçalho inspirado no modal ✨ EFEITOS ATIVOS */}
-        <header className="px-5 pt-5 pb-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
-            <h2
-              id="active-effects-modal-title"
-              className="text-lg sm:text-xl font-extrabold text-foreground"
-            >
-              <SkyfallDisplayText text="Efeitos Ativos" />
-            </h2>
+      <div className="skyfall-card w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+        {/* Cabeçalho editorial Skyfall */}
+        <header className="px-5 pt-4 pb-3 space-y-3 bg-surface">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rotate-45 border border-primary dark:border-accent bg-primary/20 dark:bg-accent/20 shrink-0"
+              />
+              <Sparkles className="w-4 h-4 text-primary dark:text-accent shrink-0" />
+              <h2
+                id="active-effects-modal-title"
+                className="text-base sm:text-lg font-extrabold text-primary dark:text-accent truncate"
+              >
+                <SkyfallDisplayText text="Efeitos Ativos" />
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="skyfall-angled-tag bg-plum-box dark:bg-[#531d47] text-plum-box-foreground border-y border-plum-ribbon/40 px-3 py-0.5 inline-flex items-center gap-1 text-[11px] font-display tracking-wider tabular-nums">
+                <span className="uppercase opacity-85 font-semibold">PE</span>
+                <strong className="font-extrabold text-plum-ribbon">
+                  {sheet.session.currentEp}/{sheet.computed.maxEp}
+                </strong>
+                {sheet.session.tempEp > 0 && (
+                  <span className="text-plum-ribbon/90 font-semibold">
+                    (+{sheet.session.tempEp})
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar modal de efeitos ativos"
+                className="p-1 text-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-surface-elevated border border-border text-muted tabular-nums">
-              PE: <strong className="text-primary dark:text-accent">{sheet.session.currentEp}</strong>
-              /{sheet.computed.maxEp}
-              {sheet.session.tempEp > 0 && (
-                <span className="text-amber-600 dark:text-amber-300">
-                  {' '}
-                  (+{sheet.session.tempEp})
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar modal de efeitos ativos"
-              className="p-1 text-muted hover:text-foreground cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <DiamondDivider className="opacity-65" />
         </header>
 
         {/* Abas: Ativos | Adicionar | Meus Efeitos */}
         <div
           role="tablist"
           aria-label="Seções de Efeitos Ativos"
-          className="grid grid-cols-3 border-b border-border px-2"
+          className="grid grid-cols-3 border-b border-border bg-surface-elevated/45 px-2"
         >
           {(
             [
@@ -454,9 +466,9 @@ export function ActiveEffectsModal({
                   setFeedbackError(null);
                   setFeedbackSuccess(null);
                 }}
-                className={`py-2.5 px-2 text-xs sm:text-sm font-semibold border-b-2 transition cursor-pointer ${
+                className={`py-2.5 px-2 text-xs sm:text-sm font-display font-bold uppercase tracking-wider border-b-2 transition cursor-pointer ${
                   isSelected
-                    ? 'border-danger text-danger'
+                    ? 'border-primary dark:border-accent text-primary dark:text-accent'
                     : 'border-transparent text-muted hover:text-foreground'
                 }`}
               >
@@ -476,7 +488,7 @@ export function ActiveEffectsModal({
               </div>
             )}
             {feedbackSuccess && !feedbackError && (
-              <div className="rounded-md skyfall-alert-success px-3 py-2 text-xs flex items-center gap-2">
+              <div className="rounded-md border border-primary/35 dark:border-accent/40 bg-primary/10 dark:bg-primary/25 text-primary dark:text-accent px-3 py-2 text-xs font-semibold flex items-center gap-2">
                 <Check className="w-4 h-4 shrink-0" />
                 <span>{feedbackSuccess}</span>
               </div>
@@ -490,24 +502,24 @@ export function ActiveEffectsModal({
           {tab === 'active' && (
             <>
               {activeEffects.length === 0 ? (
-                <div className="py-6 text-sm text-muted leading-relaxed space-y-3">
+                <div className="rounded-lg border border-border bg-surface-elevated/45 p-5 text-sm text-muted leading-relaxed">
                   <p>
                     Nenhum efeito ativo. Use a aba{' '}
                     <button
                       type="button"
                       onClick={() => setTab('add')}
-                      className="font-bold text-foreground hover:text-danger underline-offset-2 hover:underline cursor-pointer"
+                      className="font-bold text-primary dark:text-accent hover:underline underline-offset-2 cursor-pointer"
                     >
                       Adicionar
                     </button>{' '}
                     para aplicar um efeito de habilidade ou magia manualmente, ou use o botão{' '}
-                    <Sparkles className="w-3.5 h-3.5 inline text-amber-500 -mt-0.5" /> ao lado
-                    de uma habilidade. Para um bônus ou penalidade rápida, crie um efeito seu na
-                    aba{' '}
+                    <Sparkles className="w-3.5 h-3.5 inline text-primary dark:text-accent -mt-0.5" />{' '}
+                    ao lado de uma habilidade. Para um bônus ou penalidade rápida, crie um efeito
+                    seu na aba{' '}
                     <button
                       type="button"
                       onClick={() => setTab('custom')}
-                      className="font-bold text-foreground hover:text-danger underline-offset-2 hover:underline cursor-pointer"
+                      className="font-bold text-primary dark:text-accent hover:underline underline-offset-2 cursor-pointer"
                     >
                       Meus Efeitos
                     </button>
@@ -527,7 +539,7 @@ export function ActiveEffectsModal({
                       <button
                         type="button"
                         onClick={onClearAllEffects}
-                        className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-primary dark:text-accent hover:underline cursor-pointer"
                       >
                         Desativar todos
                       </button>
@@ -539,11 +551,11 @@ export function ActiveEffectsModal({
                     return (
                       <div
                         key={effect.id}
-                        className="rounded-lg border border-danger/45 bg-surface-elevated/70 p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                        className="rounded-lg border border-primary/45 dark:border-accent/45 bg-surface-elevated/70 p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent shrink-0" />
                             <h3 className="font-display font-bold text-sm text-foreground">
                               {effect.name}
                             </h3>
@@ -556,7 +568,7 @@ export function ActiveEffectsModal({
                               </span>
                             )}
                             {typeof effect.epCostPaid === 'number' && effect.epCostPaid > 0 && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary dark:text-accent font-bold">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/12 dark:bg-primary/35 text-primary dark:text-plum-ribbon font-bold tabular-nums">
                                 {effect.epCostPaid} PE gastos
                               </span>
                             )}
@@ -567,7 +579,7 @@ export function ActiveEffectsModal({
                               {badges.map((b) => (
                                 <span
                                   key={b}
-                                  className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/30"
+                                  className="text-[11px] font-bold px-2 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-primary/30 dark:text-accent border border-primary/25 dark:border-accent/35"
                                 >
                                   {b}
                                 </span>
@@ -583,7 +595,7 @@ export function ActiveEffectsModal({
                         <button
                           type="button"
                           onClick={() => onDeactivateEffect(effect.id)}
-                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-md border border-danger/50 bg-danger/10 text-danger hover:bg-danger hover:text-white text-xs font-bold shrink-0 transition cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-md border border-border bg-surface text-muted hover:border-primary dark:hover:border-accent hover:text-primary dark:hover:text-accent text-xs font-semibold shrink-0 transition cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" /> Desativar
                         </button>
@@ -621,10 +633,11 @@ export function ActiveEffectsModal({
               </div>
 
               {filteredAbilities.length > 0 && (
-                <section className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-primary dark:text-accent">
-                    Habilidades & Talentos do Personagem ({filteredAbilities.length})
-                  </h3>
+                <section className="space-y-2.5">
+                  <SkyfallSubheader
+                    title="Habilidades & Talentos do Personagem"
+                    count={filteredAbilities.length}
+                  />
                   <div className="space-y-2">
                     {filteredAbilities.map((spec) => renderSpecRow(spec, spendEpOnAdd))}
                   </div>
@@ -632,10 +645,11 @@ export function ActiveEffectsModal({
               )}
 
               {filteredSpells.length > 0 && (
-                <section className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-primary dark:text-accent">
-                    Magias Conhecidas ({filteredSpells.length})
-                  </h3>
+                <section className="space-y-2.5">
+                  <SkyfallSubheader
+                    title="Magias Conhecidas"
+                    count={filteredSpells.length}
+                  />
                   <div className="space-y-2">
                     {filteredSpells.map((spec) => renderSpecRow(spec, spendEpOnAdd))}
                   </div>
@@ -643,10 +657,11 @@ export function ActiveEffectsModal({
               )}
 
               {filteredAlly.length > 0 && (
-                <section className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                    Efeitos de Magias / Aliados ({filteredAlly.length})
-                  </h3>
+                <section className="space-y-2.5">
+                  <SkyfallSubheader
+                    title="Efeitos de Magias / Aliados"
+                    count={filteredAlly.length}
+                  />
                   <p className="text-[11px] text-muted">
                     Aplique efeitos recebidos de aliados (desmarque &ldquo;Gastar PE ao ativar&rdquo; se outro personagem conjurou em você).
                   </p>
@@ -671,9 +686,7 @@ export function ActiveEffectsModal({
             <div className="space-y-5">
               {/* Formulário de criação */}
               <div className="rounded-lg border border-border bg-surface-elevated/60 p-4 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-primary dark:text-accent flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5" /> Criar Bônus ou Penalidade Temporária
-                </h3>
+                <SkyfallSubheader title="Criar Bônus ou Penalidade Temporária" />
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
                   <label className="sm:col-span-6 space-y-1">
@@ -789,7 +802,7 @@ export function ActiveEffectsModal({
                     <button
                       type="button"
                       onClick={handleAddModifierToDraft}
-                      className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 text-primary dark:text-accent px-2.5 py-1.5 font-semibold hover:bg-primary hover:text-primary-foreground transition cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded border border-primary/40 dark:border-accent/45 bg-primary/10 dark:bg-primary/25 text-primary dark:text-accent px-2.5 py-1.5 font-semibold hover:bg-primary hover:text-primary-foreground transition cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" /> Modificador
                     </button>
@@ -800,7 +813,7 @@ export function ActiveEffectsModal({
                       {customBonuses.map((b, idx) => (
                         <span
                           key={`${idx}-${formatActiveEffectBonus(b)}`}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/30"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-primary/30 dark:text-accent border border-primary/25 dark:border-accent/35"
                         >
                           {formatActiveEffectBonus(b)}
                           <button
@@ -844,7 +857,7 @@ export function ActiveEffectsModal({
                   </button>
 
                   {showEnhancementDraft && (
-                    <div className="rounded-md border border-border bg-surface/80 p-3 space-y-2">
+                    <div className="rounded-md border border-border bg-surface/85 p-3 space-y-2">
                       <p className="text-[11px] text-muted">
                         Quando ativar este efeito, você poderá escolher entre a versão base e cada aumento criado abaixo.
                       </p>
@@ -887,7 +900,7 @@ export function ActiveEffectsModal({
                         <button
                           type="button"
                           onClick={handleAddEnhancementToDraft}
-                          className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 text-primary dark:text-accent px-2.5 py-1.5 font-semibold hover:bg-primary hover:text-primary-foreground cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded border border-primary/40 dark:border-accent/45 bg-primary/10 dark:bg-primary/25 text-primary dark:text-accent px-2.5 py-1.5 font-semibold hover:bg-primary hover:text-primary-foreground cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" /> Incluir aumento
                         </button>
@@ -900,7 +913,7 @@ export function ActiveEffectsModal({
                       {customEnhancements.map((enh) => (
                         <span
                           key={enh.id}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-plum-box dark:text-plum-ribbon border border-primary/25 dark:border-accent/30"
                         >
                           {enh.label} (+{enh.extraEpCost} PE)
                           <button
@@ -940,10 +953,11 @@ export function ActiveEffectsModal({
               </div>
 
               {/* Lista de Efeitos Personalizados salvos */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Meus Efeitos Salvos ({customEffects.length})
-                </h3>
+              <div className="space-y-2.5">
+                <SkyfallSubheader
+                  title="Meus Efeitos Salvos"
+                  count={customEffects.length}
+                />
                 {customEffects.length === 0 ? (
                   <p className="text-xs text-muted py-2">
                     Você ainda não criou nenhum efeito personalizado nesta ficha.
@@ -960,7 +974,7 @@ export function ActiveEffectsModal({
                           key={tpl.id}
                           className={`rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                             active
-                              ? 'border-danger/60 bg-danger/5 dark:bg-danger/10'
+                              ? 'border-primary/60 dark:border-accent/60 bg-primary/10 dark:bg-primary/25'
                               : 'border-border bg-surface-elevated/60'
                           }`}
                         >
@@ -975,7 +989,7 @@ export function ActiveEffectsModal({
                                 </span>
                               )}
                               {cost > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary dark:text-accent font-bold">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/12 dark:bg-primary/35 text-primary dark:text-plum-ribbon font-bold tabular-nums">
                                   {cost} PE
                                 </span>
                               )}
@@ -985,7 +999,7 @@ export function ActiveEffectsModal({
                                 {tpl.bonuses.map((b, i) => (
                                   <span
                                     key={`${tpl.id}-b-${i}`}
-                                    className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                                    className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
                                   >
                                     {formatActiveEffectBonus(b)}
                                   </span>
@@ -1004,7 +1018,7 @@ export function ActiveEffectsModal({
                               onClick={() => handleToggleSpec(spec, true)}
                               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                                 active
-                                  ? 'bg-danger text-white hover:brightness-110'
+                                  ? 'border border-primary/50 dark:border-accent/50 bg-surface text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
                                   : 'bg-primary text-primary-foreground hover:brightness-110'
                               }`}
                             >
@@ -1038,8 +1052,8 @@ export function ActiveEffectsModal({
           )}
         </div>
 
-        {/* Rodapé com botão Fechar (fiel ao layout de referência) */}
-        <footer className="px-5 py-3 border-t border-border bg-surface-elevated/50 flex items-center justify-between gap-2">
+        {/* Rodapé editorial */}
+        <footer className="px-5 py-3 border-t border-border bg-surface-elevated/60 flex items-center justify-between gap-2">
           <span className="text-xs text-muted">
             {activeEffects.length > 0
               ? `${activeEffects.length} efeito(s) modificando a ficha`
@@ -1048,7 +1062,7 @@ export function ActiveEffectsModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-md text-sm font-bold text-danger hover:bg-danger/10 transition cursor-pointer"
+            className="px-4 py-1.5 rounded-md border border-border bg-surface text-xs font-bold text-foreground hover:border-primary dark:hover:border-accent hover:text-primary dark:hover:text-accent transition cursor-pointer"
           >
             Fechar
           </button>

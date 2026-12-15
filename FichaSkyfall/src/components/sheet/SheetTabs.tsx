@@ -438,14 +438,14 @@ export function SheetTabs({
                   }
                   className={`rounded-md border p-2.5 hover:border-accent cursor-pointer ${
                     hasActiveInitiativeEffect
-                      ? 'border-emerald-600/60 bg-emerald-600/10'
+                      ? 'border-primary/60 dark:border-accent/65 bg-primary/12 dark:bg-primary/25'
                       : 'border-border bg-surface-elevated'
                   }`}
                 >
                   <div
                     className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
                       hasActiveInitiativeEffect
-                        ? 'text-emerald-700 dark:text-emerald-300'
+                        ? 'text-primary dark:text-accent'
                         : 'text-accent'
                     }`}
                   >
@@ -453,7 +453,7 @@ export function SheetTabs({
                       ? `+${sheet.computed.initiative}`
                       : sheet.computed.initiative}
                     {hasActiveInitiativeEffect && (
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent" />
                     )}
                   </div>
                   <div className="text-[10px] uppercase text-muted">Iniciativa</div>
@@ -462,20 +462,20 @@ export function SheetTabs({
                 <div
                   className={`rounded-md border p-2.5 ${
                     hasActiveRdEffect
-                      ? 'border-emerald-600/60 bg-emerald-600/10'
+                      ? 'border-primary/60 dark:border-accent/65 bg-primary/12 dark:bg-primary/25'
                       : 'border-border bg-surface-elevated'
                   }`}
                 >
                   <div
                     className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
                       hasActiveRdEffect
-                        ? 'text-emerald-700 dark:text-emerald-300'
+                        ? 'text-primary dark:text-accent'
                         : 'text-foreground'
                     }`}
                   >
                     {sheet.computed.physicalDamageReduction}
                     {hasActiveRdEffect && (
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent" />
                     )}
                   </div>
                   <div className="text-[10px] uppercase text-muted">Red. Dano</div>
@@ -485,7 +485,7 @@ export function SheetTabs({
                   title={displacementBreakdownText || undefined}
                   className={`rounded-md border p-2.5 ${
                     hasActiveDisplacementEffect && !sheet.computed.isOverloaded
-                      ? 'border-emerald-600/60 bg-emerald-600/10'
+                      ? 'border-primary/60 dark:border-accent/65 bg-primary/12 dark:bg-primary/25'
                       : 'border-border bg-surface-elevated'
                   }`}
                 >
@@ -494,14 +494,14 @@ export function SheetTabs({
                       sheet.computed.isOverloaded
                         ? 'text-danger'
                         : hasActiveDisplacementEffect
-                          ? 'text-emerald-700 dark:text-emerald-300'
+                          ? 'text-primary dark:text-accent'
                           : 'text-foreground'
                     }`}
                   >
                     <span>{sheet.computed.effectiveDisplacement} m</span>
                     {hasActiveDisplacementEffect && (
                       <Sparkles
-                        className="w-3.5 h-3.5 text-amber-500 shrink-0"
+                        className="w-3.5 h-3.5 text-primary dark:text-accent shrink-0"
                         aria-label="Deslocamento modificado por efeito ativo"
                       />
                     )}
@@ -516,7 +516,7 @@ export function SheetTabs({
                 <div className="text-[11px] text-muted flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-border/60">
                   {hasActiveDisplacementEffect && displacementBreakdownText && (
                     <span>
-                      <strong className="text-emerald-700 dark:text-emerald-300">Desloc.:</strong>{' '}
+                      <strong className="text-primary dark:text-accent">Desloc.:</strong>{' '}
                       {displacementBreakdownText}
                     </span>
                   )}
@@ -653,14 +653,14 @@ export function SheetTabs({
       {tab === 'abilities' && (
         <div className="space-y-4">
           {onOpenActiveEffects && (
-            <div className="rounded-lg border border-border bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="skyfall-card rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-muted">
-                Clique em <strong className="text-foreground">✨ Ativar</strong> ao lado de uma habilidade para gastar os PE automaticamente e aplicar seu efeito na ficha.
+                Clique em <strong className="text-primary dark:text-accent">Ativar</strong> ao lado de uma habilidade para gastar os PE automaticamente e aplicar seu efeito na ficha.
               </span>
               <button
                 type="button"
                 onClick={() => onOpenActiveEffects('active')}
-                className="inline-flex items-center gap-1.5 rounded-md border border-danger/45 bg-danger/10 text-danger px-3 py-1 font-bold hover:bg-danger hover:text-white transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-primary/45 dark:border-accent/45 bg-primary/10 dark:bg-primary/25 text-primary dark:text-accent px-3 py-1 font-bold hover:bg-primary hover:text-primary-foreground transition cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 Efeitos Ativos ({activeEffects.length})
@@ -684,7 +684,7 @@ export function SheetTabs({
                   key={`${source}-${item.id}`}
                   className={`rounded-lg border p-4 space-y-2 transition ${
                     active
-                      ? 'border-danger/65 bg-danger/5 dark:bg-danger/10 ring-1 ring-danger/30'
+                      ? 'border-primary/65 dark:border-accent/65 bg-primary/8 dark:bg-primary/20 ring-1 ring-primary/25 dark:ring-accent/25'
                       : 'border-border bg-surface'
                   }`}
                 >
@@ -693,12 +693,12 @@ export function SheetTabs({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h4 className="font-display font-bold text-sm">{item.name}</h4>
                         {active && (
-                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
                             Ativo
                           </span>
                         )}
                         {upgradeable && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-plum-box dark:text-plum-ribbon border border-primary/25 dark:border-accent/30">
                             Aprimorável
                           </span>
                         )}
@@ -729,7 +729,7 @@ export function SheetTabs({
                         }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold shrink-0 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                           active
-                            ? 'bg-danger text-white hover:brightness-110'
+                            ? 'border border-primary/50 dark:border-accent/50 bg-surface text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
                             : 'bg-primary text-primary-foreground hover:brightness-110'
                         }`}
                       >
@@ -739,7 +739,7 @@ export function SheetTabs({
                           </>
                         ) : (
                           <>
-                            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                            <Sparkles className="w-3.5 h-3.5" />
                             {spec.instantOnly
                               ? cost > 0
                                 ? `Usar (${cost} PE)`
@@ -762,7 +762,7 @@ export function SheetTabs({
                       {effectBadges.map((b) => (
                         <span
                           key={b}
-                          className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
                         >
                           {b}
                         </span>
@@ -789,7 +789,7 @@ export function SheetTabs({
                   key={t.id}
                   className={`rounded-lg border p-4 space-y-2 transition ${
                     active
-                      ? 'border-danger/65 bg-danger/5 dark:bg-danger/10 ring-1 ring-danger/30'
+                      ? 'border-primary/65 dark:border-accent/65 bg-primary/8 dark:bg-primary/20 ring-1 ring-primary/25 dark:ring-accent/25'
                       : 'border-accent/30 bg-surface'
                   }`}
                 >
@@ -798,7 +798,7 @@ export function SheetTabs({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h4 className="font-display font-bold text-sm text-accent">{t.name}</h4>
                         {active && (
-                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
                             Ativo
                           </span>
                         )}
@@ -828,7 +828,7 @@ export function SheetTabs({
                         }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold shrink-0 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                           active
-                            ? 'bg-danger text-white hover:brightness-110'
+                            ? 'border border-primary/50 dark:border-accent/50 bg-surface text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
                             : 'bg-primary text-primary-foreground hover:brightness-110'
                         }`}
                       >
@@ -838,7 +838,7 @@ export function SheetTabs({
                           </>
                         ) : (
                           <>
-                            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                            <Sparkles className="w-3.5 h-3.5" />
                             {spec.instantOnly
                               ? cost > 0
                                 ? `Usar (${cost} PE)`
@@ -861,7 +861,7 @@ export function SheetTabs({
                       {effectBadges.map((b) => (
                         <span
                           key={b}
-                          className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
                         >
                           {b}
                         </span>
@@ -997,7 +997,7 @@ export function SheetTabs({
                     key={spell.id}
                     className={`rounded-lg border p-4 space-y-2 transition ${
                       active
-                        ? 'border-danger/65 bg-danger/5 dark:bg-danger/10 ring-1 ring-danger/30'
+                        ? 'border-primary/65 dark:border-accent/65 bg-primary/8 dark:bg-primary/20 ring-1 ring-primary/25 dark:ring-accent/25'
                         : 'border-border bg-surface'
                     }`}
                   >
@@ -1006,12 +1006,12 @@ export function SheetTabs({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <h4 className="font-display font-bold text-sm">{spell.name}</h4>
                           {active && (
-                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
                               Ativo
                             </span>
                           )}
                           {upgradeable && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-plum-box dark:text-plum-ribbon border border-primary/25 dark:border-accent/30">
                               Aprimorável
                             </span>
                           )}
@@ -1042,8 +1042,8 @@ export function SheetTabs({
                             }
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                               active
-                                ? 'bg-danger text-white hover:brightness-110'
-                                : 'border border-primary/50 bg-primary/12 text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
+                                ? 'border border-primary/50 dark:border-accent/50 bg-surface text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
+                                : 'bg-primary text-primary-foreground hover:brightness-110'
                             }`}
                           >
                             {active ? (
@@ -1052,7 +1052,7 @@ export function SheetTabs({
                               </>
                             ) : (
                               <>
-                                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                <Sparkles className="w-3.5 h-3.5" />
                                 {!isAttackSpell ? `Ativar (${totalCost} PE)` : 'Efeito'}
                               </>
                             )}
@@ -1076,7 +1076,7 @@ export function SheetTabs({
                         {effectBadges.map((b) => (
                           <span
                             key={b}
-                            className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                            className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
                           >
                             {b}
                           </span>

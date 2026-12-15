@@ -315,34 +315,16 @@ export function SheetPage() {
     return { ok: true };
   };
 
-  const activeEffectsCount = sheet.session.activeEffects?.length ?? 0;
-
   const displayError = actionError ?? engineError;
 
   return (
     <div className="space-y-5 relative">
-      {/* Botão flutuante de acesso rápido aos Efeitos Ativos (✨) */}
-      <button
-        type="button"
-        onClick={() => setActiveEffectsModalTab('active')}
-        aria-label={`Abrir Efeitos Ativos (${activeEffectsCount} ativos)`}
-        title="Efeitos Ativos — gerenciar bônus e habilidades temporárias"
-        className="fixed right-4 top-20 z-30 w-12 h-12 rounded-xl bg-danger text-white shadow-lg shadow-danger/30 border border-white/20 flex items-center justify-center hover:brightness-110 active:scale-95 transition cursor-pointer"
-      >
-        <Sparkles className="w-6 h-6" />
-        {activeEffectsCount > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-surface text-danger border-2 border-danger text-[11px] font-display font-extrabold flex items-center justify-center tabular-nums shadow-xs">
-            {activeEffectsCount}
-          </span>
-        )}
-      </button>
-
       {effectToast && (
         <div
           role="status"
-          className="fixed right-4 top-36 z-30 max-w-xs rounded-lg border border-primary/40 bg-surface shadow-xl px-3.5 py-2 text-xs font-semibold text-foreground flex items-center gap-2"
+          className="skyfall-card fixed right-4 top-20 z-30 max-w-xs rounded-lg border-primary/50 dark:border-accent/50 shadow-xl px-3.5 py-2 text-xs font-semibold text-foreground flex items-center gap-2"
         >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent shrink-0" />
           <span>{effectToast}</span>
         </div>
       )}
