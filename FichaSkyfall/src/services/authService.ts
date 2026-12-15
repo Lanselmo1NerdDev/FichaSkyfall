@@ -74,6 +74,8 @@ export async function signUpWithEmail(
     password,
     options: {
       data: { display_name: trimmedName },
+      emailRedirectTo:
+        typeof window !== 'undefined' ? window.location.origin : undefined,
     },
   });
   if (error) throw new Error(error.message);
