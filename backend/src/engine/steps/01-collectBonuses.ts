@@ -56,10 +56,27 @@ export function collectSheetBonuses(sheet: SkyfallSheet): SheetBonus[] {
     if (talent?.sheetBonuses) bonuses.push(...talent.sheetBonuses);
   }
 
-  // Condições ativas
-  for (const condId of sheet.session.activeConditionIds) {
+  // Condições ativas (manuais + concedidas por Efeitos Ativos)
+  const conditionIds = new Set<string>(sheet.session.activeConditionIds ?? []);
+  for (const effect of sheet.session.activeEffects ?? []) {
+    for (const condId of effect.grantedConditionIds ?? []) {
+      conditionIds.add(condId);
+    }
+  }
+  for (const condId of conditionIds) {
     const cond = dataRegistry.getConditionById(condId);
     if (cond?.sheetBonuses) bonuses.push(...cond.sheetBonuses);
+  }
+
+  // Efeitos ativos temporários (habilidades, talentos, magias e efeitos personalizados)
+  for (const effect of sheet.session.activeEffects ?? []) {
+    for (const entry of effect.bonuses ?? []) {
+      bonuses.push({
+        source: { type: 'active_effect', id: effect.id, label: effect.name },
+        target: entry.target,
+        modifier: entry.modifier,
+      });
+    }
   }
 
   // Equipamentos equipados / sintonizados

@@ -24,6 +24,7 @@ export type BonusSource =
   | { type: 'talent'; id: string; label: string }
   | { type: 'equipment'; id: string; label: string }
   | { type: 'condition'; id: string; label: string }
+  | { type: 'active_effect'; id: string; label: string }
   | { type: 'manual'; label: string };
 
 export type BonusConditionOp = 'gte' | 'lte' | 'eq';
@@ -189,6 +190,53 @@ export interface BonusBreakdownEntry {
   value: number;
 }
 
+export type ActiveEffectSourceKind = 'ability' | 'talent' | 'spell' | 'custom';
+
+export interface ActiveEffectBonus {
+  target: StatModifierTarget;
+  modifier: StatModifierValue;
+}
+
+export interface ActiveEffectSpecialMovement {
+  kind: 'natacao' | 'escalada' | 'voo' | 'escavar';
+  value?: number;
+  matchTerrestrial?: boolean;
+}
+
+export interface ActiveEffect {
+  id: string;
+  sourceId?: string;
+  sourceKind: ActiveEffectSourceKind;
+  name: string;
+  description?: string;
+  duration?: string;
+  epCostPaid?: number;
+  bonuses: ActiveEffectBonus[];
+  grantedConditionIds?: string[];
+  displacementMultiplier?: number;
+  minPhysicalProtection?: number;
+  specialMovements?: ActiveEffectSpecialMovement[];
+  activatedAt: string;
+}
+
+export interface CustomEffectEnhancement {
+  id: string;
+  label: string;
+  extraEpCost: number;
+  description?: string;
+  bonuses: ActiveEffectBonus[];
+}
+
+export interface CustomEffectTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  duration?: string;
+  epCost?: number;
+  bonuses: ActiveEffectBonus[];
+  enhancements?: CustomEffectEnhancement[];
+}
+
 export interface ComputedAttack {
   itemInstanceId: string;
   name: string;
@@ -200,6 +248,8 @@ export interface ComputedAttack {
   range?: string;
   descriptors: string[];
   amplifyNote?: string;
+  amplifyThreshold?: number;
+  amplifyBonusDice?: string;
 }
 
 export interface ComputedSheetValues {
@@ -223,6 +273,7 @@ export interface ComputedSheetValues {
   size: CreatureSize;
   baseDisplacement: number;
   effectiveDisplacement: number;
+  displacementBreakdown?: BonusBreakdownEntry[];
   specialMovements: Partial<Record<'natacao' | 'escalada' | 'voo' | 'escavar', number>>;
   usedVolume: number;
   maxVolume: number;
@@ -302,6 +353,7 @@ export interface SkyfallSheet {
   spellIds: string[];
   trickIds: string[];
   customAbilities: AbilityBlock[];
+  customEffects?: CustomEffectTemplate[];
 
   // Inventário & Moedas
   inventory: InventoryItem[];
@@ -330,6 +382,7 @@ export interface SkyfallSheet {
     deathSavesFailed: number; // 0..3
     shortRestsSinceLong: number; // 0..2
     activeConditionIds: string[];
+    activeEffects?: ActiveEffect[];
     melancholyTriggeredInScene?: boolean;
     eventTriggeredInScene?: boolean;
   };

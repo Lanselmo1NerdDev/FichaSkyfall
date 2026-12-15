@@ -10,9 +10,23 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  X,
 } from 'lucide-react';
-import { CORE_SKILLS, STANDARD_APTITUDES } from '@/data/skills';
-import { dataRegistry } from '@/data/registry';
+import {
+  buildEffectSpecFromAbility,
+  buildEffectSpecFromSpell,
+  buildEffectSpecFromTalent,
+  collectCharacterAbilities,
+  computeEffectiveActivationCost,
+  CORE_SKILLS,
+  dataRegistry,
+  findActiveEffectBySourceId,
+  getAvailableEp,
+  hasUnlockedEnhancements,
+  STANDARD_APTITUDES,
+  summarizeActiveEffectBadges,
+  type CatalogActiveEffectSpec,
+} from '@/data';
 import { useDiceStore } from '@/store/useDiceStore';
 import type {
   AttributeKey,
@@ -27,6 +41,12 @@ import { ATTRIBUTE_KEYS } from '@/types';
 interface Props {
   sheet: SkyfallSheet;
   onUpdate: (next: SkyfallSheet) => void;
+  onActivateSpec?: (
+    spec: CatalogActiveEffectSpec,
+    options?: { spendEp?: boolean }
+  ) => { ok: boolean; error?: string; pendingSelection?: boolean };
+  onDeactivateEffect?: (idOrSourceId: string) => void;
+  onOpenActiveEffects?: (tab?: 'active' | 'add' | 'custom') => void;
 }
 
 type TabKey = 'skills' | 'abilities' | 'spells' | 'inventory' | 'drama';
@@ -37,7 +57,13 @@ const RANK_CYCLE: Record<ProficiencyRank, ProficiencyRank> = {
   expert: 'none',
 };
 
-export function SheetTabs({ sheet, onUpdate }: Props) {
+export function SheetTabs({
+  sheet,
+  onUpdate,
+  onActivateSpec,
+  onDeactivateEffect,
+  onOpenActiveEffects,
+}: Props) {
   const { roll } = useDiceStore();
   const [tab, setTab] = useState<TabKey>('skills');
   const [rollAttrOverride, setRollAttrOverride] = useState<Partial<Record<SkillId, AttributeKey>>>({});
@@ -47,15 +73,35 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
   const [showAddSpell, setShowAddSpell] = useState(false);
 
   const legacy = dataRegistry.getLegacyById(sheet.legacyId);
-  const heritage = legacy?.heritages.find((h) => h.id === sheet.heritageId);
-  const curse = sheet.curseId ? dataRegistry.getCurseById(sheet.curseId) : undefined;
   const background = dataRegistry.getBackgroundById(sheet.backgroundId);
-  const paths = sheet.pathIds
-    .map((id) => dataRegistry.getPathById(id))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p));
   const talents = sheet.talentIds
     .map((id) => dataRegistry.getTalentById(id))
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
+  const characterAbilities = collectCharacterAbilities(sheet);
+  const activeEffects = sheet.session.activeEffects ?? [];
+  const availableEp = getAvailableEp(sheet);
+
+  const hasActiveDisplacementEffect =
+    activeEffects.some(
+      (e) =>
+        (e.displacementMultiplier && e.displacementMultiplier !== 1) ||
+        e.bonuses.some((b) => b.target.type === 'Displacement')
+    ) ||
+    (sheet.appliedBonuses ?? []).some(
+      (b) => b.source.type === 'active_effect' && b.target.type === 'Displacement'
+    );
+  const hasActiveRdEffect = (sheet.appliedBonuses ?? []).some(
+    (b) => b.source.type === 'active_effect' && b.target.type === 'DamageReduction'
+  );
+  const hasActiveInitiativeEffect = (sheet.appliedBonuses ?? []).some(
+    (b) => b.source.type === 'active_effect' && b.target.type === 'Initiative'
+  );
+  const displacementBreakdownText = (sheet.computed.displacementBreakdown ?? [])
+    .map((b) => `${b.label} (${b.value >= 0 ? `+${b.value}` : b.value} m)`)
+    .join(' · ');
+  const specialMovementsEntries = Object.entries(
+    sheet.computed.specialMovements ?? {}
+  ).filter(([, val]) => typeof val === 'number' && val > 0);
 
   const cycleSkillRank = (skillId: SkillId) => {
     const current = sheet.computed.skills[skillId].rank;
@@ -378,46 +424,119 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
 
           {/* Combate & Ataques */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-lg border border-border bg-surface p-4 grid grid-cols-3 gap-2 text-center">
-              <button
-                type="button"
-                onClick={() =>
-                  roll({
-                    label: 'Iniciativa',
-                    kind: 'test',
-                    modifier: sheet.computed.initiative,
-                    attributeUsed: 'DES',
-                  })
-                }
-                className="rounded-md border border-border bg-surface-elevated p-2.5 hover:border-accent cursor-pointer"
-              >
-                <div className="text-xl font-display font-bold text-accent">
-                  {sheet.computed.initiative >= 0
-                    ? `+${sheet.computed.initiative}`
-                    : sheet.computed.initiative}
-                </div>
-                <div className="text-[10px] uppercase text-muted">Iniciativa</div>
-              </button>
-
-              <div className="rounded-md border border-border bg-surface-elevated p-2.5">
-                <div className="text-xl font-display font-bold text-foreground">
-                  {sheet.computed.physicalDamageReduction}
-                </div>
-                <div className="text-[10px] uppercase text-muted">Red. Dano</div>
-              </div>
-
-              <div className="rounded-md border border-border bg-surface-elevated p-2.5">
-                <div
-                  className={`text-xl font-display font-bold ${
-                    sheet.computed.isOverloaded ? 'text-danger' : 'text-foreground'
+            <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <button
+                  type="button"
+                  onClick={() =>
+                    roll({
+                      label: 'Iniciativa',
+                      kind: 'test',
+                      modifier: sheet.computed.initiative,
+                      attributeUsed: 'DES',
+                    })
+                  }
+                  className={`rounded-md border p-2.5 hover:border-accent cursor-pointer ${
+                    hasActiveInitiativeEffect
+                      ? 'border-emerald-600/60 bg-emerald-600/10'
+                      : 'border-border bg-surface-elevated'
                   }`}
                 >
-                  {sheet.computed.effectiveDisplacement} m
+                  <div
+                    className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
+                      hasActiveInitiativeEffect
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-accent'
+                    }`}
+                  >
+                    {sheet.computed.initiative >= 0
+                      ? `+${sheet.computed.initiative}`
+                      : sheet.computed.initiative}
+                    {hasActiveInitiativeEffect && (
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    )}
+                  </div>
+                  <div className="text-[10px] uppercase text-muted">Iniciativa</div>
+                </button>
+
+                <div
+                  className={`rounded-md border p-2.5 ${
+                    hasActiveRdEffect
+                      ? 'border-emerald-600/60 bg-emerald-600/10'
+                      : 'border-border bg-surface-elevated'
+                  }`}
+                >
+                  <div
+                    className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
+                      hasActiveRdEffect
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-foreground'
+                    }`}
+                  >
+                    {sheet.computed.physicalDamageReduction}
+                    {hasActiveRdEffect && (
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    )}
+                  </div>
+                  <div className="text-[10px] uppercase text-muted">Red. Dano</div>
                 </div>
-                <div className="text-[10px] uppercase text-muted">
-                  Desloc. ({sheet.computed.size})
+
+                <div
+                  title={displacementBreakdownText || undefined}
+                  className={`rounded-md border p-2.5 ${
+                    hasActiveDisplacementEffect && !sheet.computed.isOverloaded
+                      ? 'border-emerald-600/60 bg-emerald-600/10'
+                      : 'border-border bg-surface-elevated'
+                  }`}
+                >
+                  <div
+                    className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
+                      sheet.computed.isOverloaded
+                        ? 'text-danger'
+                        : hasActiveDisplacementEffect
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-foreground'
+                    }`}
+                  >
+                    <span>{sheet.computed.effectiveDisplacement} m</span>
+                    {hasActiveDisplacementEffect && (
+                      <Sparkles
+                        className="w-3.5 h-3.5 text-amber-500 shrink-0"
+                        aria-label="Deslocamento modificado por efeito ativo"
+                      />
+                    )}
+                  </div>
+                  <div className="text-[10px] uppercase text-muted">
+                    Desloc. ({sheet.computed.size})
+                  </div>
                 </div>
               </div>
+
+              {(hasActiveDisplacementEffect || specialMovementsEntries.length > 0) && (
+                <div className="text-[11px] text-muted flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-border/60">
+                  {hasActiveDisplacementEffect && displacementBreakdownText && (
+                    <span>
+                      <strong className="text-emerald-700 dark:text-emerald-300">Desloc.:</strong>{' '}
+                      {displacementBreakdownText}
+                    </span>
+                  )}
+                  {specialMovementsEntries.length > 0 && (
+                    <span>
+                      {specialMovementsEntries
+                        .map(([k, v]) => {
+                          const labels: Record<string, string> = {
+                            natacao: 'Natação',
+                            escalada: 'Escalada',
+                            voo: 'Voo',
+                            escavar: 'Escavar',
+                          };
+                          return `${labels[k] ?? k} ${v} m`;
+                        })
+                        .join(' · ')}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {sheet.computed.armorArcanePenaltyEp > 0 && (
@@ -469,10 +588,14 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
               ) : (
                 <div className="space-y-2">
                   {sheet.computed.attacks.map((atk) => {
-                    const thresholdMatch = atk.amplifyNote?.match(/Ampliar (\d+)\+/);
-                    const amplifyThreshold = thresholdMatch
-                      ? Number(thresholdMatch[1])
-                      : undefined;
+                    const amplifyMatch = atk.amplifyNote?.match(
+                      /Ampliar (\d+)\+(?:\s*\(\+?([^)]+)\))?/i
+                    );
+                    const amplifyThreshold =
+                      atk.amplifyThreshold ??
+                      (amplifyMatch?.[1] ? Number(amplifyMatch[1]) : undefined);
+                    const amplifyBonusDice =
+                      atk.amplifyBonusDice ?? amplifyMatch?.[2]?.trim();
                     return (
                       <div
                         key={atk.itemInstanceId}
@@ -496,6 +619,9 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
                                 modifier: atk.attackBonus,
                                 attributeUsed: atk.attackAttribute,
                                 amplifyThreshold,
+                                damageDiceFormula: atk.damageFormula,
+                                damageType: atk.damageType,
+                                amplifyDamageFormula: amplifyBonusDice,
                               })
                             }
                             className="inline-flex items-center gap-1 rounded bg-primary text-primary-foreground px-2.5 py-1 text-xs font-bold hover:brightness-110 cursor-pointer"
@@ -525,48 +651,229 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
 
       {/* ABA 2: HABILIDADES & TALENTOS */}
       {tab === 'abilities' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            ...(legacy?.traits ?? []).map((t) => ({ source: `Legado (${legacy?.name})`, item: t })),
-            ...(heritage?.traits ?? []).map((t) => ({ source: `Herança (${heritage?.name})`, item: t })),
-            ...(curse?.traits ?? []).map((t) => ({ source: `Maldição (${curse?.name})`, item: t })),
-            ...(background ? [{ source: `Antecedente (${background.name})`, item: background.feature }] : []),
-            ...paths.flatMap((p) => [
-              ...p.initialFeatures.map((f) => ({ source: `Trilha (${p.name})`, item: f })),
-              ...(sheet.advancedPathIds.includes(p.id)
-                ? p.advancedFeatures.map((f) => ({ source: `Trilha Avançada (${p.name})`, item: f }))
-                : []),
-            ]),
-          ].map(({ source, item }) => (
-            <div
-              key={`${source}-${item.id}`}
-              className="rounded-lg border border-border bg-surface p-4 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="font-display font-bold text-sm">{item.name}</h4>
-                <span className="text-[11px] font-semibold text-accent">
-                  {typeof item.epCost === 'number' ? `${item.epCost} PE` : source}
-                </span>
-              </div>
-              <p className="text-[11px] text-muted">{source}</p>
-              <p className="text-xs text-foreground/90">{item.summary}</p>
+        <div className="space-y-4">
+          {onOpenActiveEffects && (
+            <div className="rounded-lg border border-border bg-surface px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-muted">
+                Clique em <strong className="text-foreground">✨ Ativar</strong> ao lado de uma habilidade para gastar os PE automaticamente e aplicar seu efeito na ficha.
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenActiveEffects('active')}
+                className="inline-flex items-center gap-1.5 rounded-md border border-danger/45 bg-danger/10 text-danger px-3 py-1 font-bold hover:bg-danger hover:text-white transition cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Efeitos Ativos ({activeEffects.length})
+              </button>
             </div>
-          ))}
+          )}
 
-          {talents.map((t) => (
-            <div
-              key={t.id}
-              className="rounded-lg border border-accent/30 bg-surface p-4 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="font-display font-bold text-sm text-accent">{t.name}</h4>
-                <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted">
-                  Talento ({t.sourceType})
-                </span>
-              </div>
-              <p className="text-xs text-foreground/90">{t.description}</p>
-            </div>
-          ))}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {characterAbilities.map(({ source, item }) => {
+              const spec = buildEffectSpecFromAbility(item, source);
+              const active = spec
+                ? findActiveEffectBySourceId(sheet, spec.sourceId)
+                : undefined;
+              const cost = spec ? computeEffectiveActivationCost(sheet, spec) : 0;
+              const lacksEp = Boolean(spec && !active && cost > availableEp);
+              const effectBadges = spec ? summarizeActiveEffectBadges(spec) : [];
+              const upgradeable = Boolean(spec && hasUnlockedEnhancements(sheet, spec));
+
+              return (
+                <div
+                  key={`${source}-${item.id}`}
+                  className={`rounded-lg border p-4 space-y-2 transition ${
+                    active
+                      ? 'border-danger/65 bg-danger/5 dark:bg-danger/10 ring-1 ring-danger/30'
+                      : 'border-border bg-surface'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h4 className="font-display font-bold text-sm">{item.name}</h4>
+                        {active && (
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                            Ativo
+                          </span>
+                        )}
+                        {upgradeable && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                            Aprimorável
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted">
+                        {source}
+                        {spec?.duration && !spec.instantOnly ? ` · ${spec.duration}` : ''}
+                      </p>
+                    </div>
+
+                    {spec && onActivateSpec ? (
+                      <button
+                        type="button"
+                        disabled={lacksEp}
+                        onClick={() => {
+                          if (active) {
+                            onDeactivateEffect?.(active.id);
+                          } else {
+                            onActivateSpec(spec, { spendEp: true });
+                          }
+                        }}
+                        title={
+                          lacksEp
+                            ? `PE insuficiente (precisa de ${cost} PE; disponível: ${availableEp} PE)`
+                            : active
+                              ? `Desativar efeito "${item.name}"`
+                              : `Ativar "${item.name}"${cost > 0 ? ` (-${cost} PE)` : ''}`
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold shrink-0 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          active
+                            ? 'bg-danger text-white hover:brightness-110'
+                            : 'bg-primary text-primary-foreground hover:brightness-110'
+                        }`}
+                      >
+                        {active ? (
+                          <>
+                            <X className="w-3.5 h-3.5" /> Desativar
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                            {spec.instantOnly
+                              ? cost > 0
+                                ? `Usar (${cost} PE)`
+                                : 'Usar'
+                              : cost > 0
+                                ? `Ativar (${cost} PE)`
+                                : 'Ativar'}
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-accent shrink-0">
+                        {typeof item.epCost === 'number' ? `${item.epCost} PE` : 'Passiva'}
+                      </span>
+                    )}
+                  </div>
+
+                  {effectBadges.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {effectBadges.map((b) => (
+                        <span
+                          key={b}
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                        >
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="text-xs text-foreground/90">{item.summary}</p>
+                </div>
+              );
+            })}
+
+            {talents.map((t) => {
+              const spec = buildEffectSpecFromTalent(t);
+              const active = spec
+                ? findActiveEffectBySourceId(sheet, spec.sourceId)
+                : undefined;
+              const cost = spec ? computeEffectiveActivationCost(sheet, spec) : 0;
+              const lacksEp = Boolean(spec && !active && cost > availableEp);
+              const effectBadges = spec ? summarizeActiveEffectBadges(spec) : [];
+
+              return (
+                <div
+                  key={t.id}
+                  className={`rounded-lg border p-4 space-y-2 transition ${
+                    active
+                      ? 'border-danger/65 bg-danger/5 dark:bg-danger/10 ring-1 ring-danger/30'
+                      : 'border-accent/30 bg-surface'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h4 className="font-display font-bold text-sm text-accent">{t.name}</h4>
+                        {active && (
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                            Ativo
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] uppercase text-muted">
+                        Talento ({t.sourceType})
+                      </span>
+                    </div>
+
+                    {spec && onActivateSpec ? (
+                      <button
+                        type="button"
+                        disabled={lacksEp}
+                        onClick={() => {
+                          if (active) {
+                            onDeactivateEffect?.(active.id);
+                          } else {
+                            onActivateSpec(spec, { spendEp: true });
+                          }
+                        }}
+                        title={
+                          lacksEp
+                            ? `PE insuficiente (precisa de ${cost} PE; disponível: ${availableEp} PE)`
+                            : active
+                              ? `Desativar efeito "${t.name}"`
+                              : `Ativar "${t.name}"${cost > 0 ? ` (-${cost} PE)` : ''}`
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold shrink-0 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          active
+                            ? 'bg-danger text-white hover:brightness-110'
+                            : 'bg-primary text-primary-foreground hover:brightness-110'
+                        }`}
+                      >
+                        {active ? (
+                          <>
+                            <X className="w-3.5 h-3.5" /> Desativar
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                            {spec.instantOnly
+                              ? cost > 0
+                                ? `Usar (${cost} PE)`
+                                : 'Usar'
+                              : cost > 0
+                                ? `Ativar (${cost} PE)`
+                                : 'Ativar'}
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted shrink-0">
+                        Talento ({t.sourceType})
+                      </span>
+                    )}
+                  </div>
+
+                  {effectBadges.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {effectBadges.map((b) => (
+                        <span
+                          key={b}
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                        >
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="text-xs text-foreground/90">{t.description}</p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -670,26 +977,113 @@ export function SheetTabs({ sheet, onUpdate }: Props) {
                 const isTrick = spell.layer === 'truque';
                 const totalCost =
                   spell.epCost + (isTrick ? 0 : sheet.computed.armorArcanePenaltyEp);
+                const spellSpec = buildEffectSpecFromSpell(spell);
+                const active = spellSpec
+                  ? findActiveEffectBySourceId(sheet, spellSpec.sourceId)
+                  : undefined;
+                const effectBadges = spellSpec
+                  ? summarizeActiveEffectBadges(spellSpec)
+                  : [];
+                const isAttackSpell = spell.descriptors.some(
+                  (d) => d.toUpperCase() === 'ATAQUE'
+                );
+                const lacksEp = totalCost > availableEp;
+                const upgradeable = Boolean(
+                  spellSpec && hasUnlockedEnhancements(sheet, spellSpec)
+                );
+
                 return (
                   <div
                     key={spell.id}
-                    className="rounded-lg border border-border bg-surface p-4 space-y-2"
+                    className={`rounded-lg border p-4 space-y-2 transition ${
+                      active
+                        ? 'border-danger/65 bg-danger/5 dark:bg-danger/10 ring-1 ring-danger/30'
+                        : 'border-border bg-surface'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="font-display font-bold text-sm">{spell.name}</h4>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="font-display font-bold text-sm">{spell.name}</h4>
+                          {active && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-danger text-white">
+                              Ativo
+                            </span>
+                          )}
+                          {upgradeable && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                              Aprimorável
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-muted capitalize">
                           {spell.layer} · {spell.type} · {spell.range} · {spell.duration}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => castSpell(spell.name, spell.epCost, isTrick)}
-                        className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs font-bold hover:brightness-110 shrink-0 cursor-pointer"
-                      >
-                        Conjurar ({totalCost} PE)
-                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {spellSpec && onActivateSpec && (
+                          <button
+                            type="button"
+                            disabled={!active && lacksEp}
+                            onClick={() => {
+                              if (active) {
+                                onDeactivateEffect?.(active.id);
+                              } else {
+                                onActivateSpec(spellSpec, { spendEp: true });
+                              }
+                            }}
+                            title={
+                              active
+                                ? `Desativar efeito "${spell.name}"`
+                                : lacksEp
+                                  ? `PE insuficiente (precisa de ${totalCost} PE; disponível: ${availableEp} PE)`
+                                  : `Ativar efeito "${spell.name}" na ficha (${totalCost} PE)`
+                            }
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                              active
+                                ? 'bg-danger text-white hover:brightness-110'
+                                : 'border border-primary/50 bg-primary/12 text-primary dark:text-accent hover:bg-primary hover:text-primary-foreground'
+                            }`}
+                          >
+                            {active ? (
+                              <>
+                                <X className="w-3.5 h-3.5" /> Desativar
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                {!isAttackSpell ? `Ativar (${totalCost} PE)` : 'Efeito'}
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        {(isAttackSpell || !spellSpec || !onActivateSpec) && (
+                          <button
+                            type="button"
+                            onClick={() => castSpell(spell.name, spell.epCost, isTrick)}
+                            className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs font-bold hover:brightness-110 shrink-0 cursor-pointer"
+                          >
+                            Conjurar ({totalCost} PE)
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {effectBadges.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {effectBadges.map((b) => (
+                          <span
+                            key={b}
+                            className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25"
+                          >
+                            {b}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     <p className="text-xs text-foreground/90">{spell.description}</p>
                   </div>
                 );

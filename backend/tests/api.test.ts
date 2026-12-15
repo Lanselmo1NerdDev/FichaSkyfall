@@ -194,27 +194,71 @@ describe('Backend HTTP API (/api/v1)', () => {
     expect(longRes.status).toBe(200);
     expect(longRes.data.sheet.session.currentHp).toBe(longRes.data.sheet.computed.maxHp);
 
-    // Dados + Catarse
+    // Dados + Catarse + Dano automatizado com Ampliar
     const rollRes = await postJson<{
-      result: { id: string; total: number; rolls: number[]; naturalD20: number };
+      result: {
+        id: string;
+        total: number;
+        rolls: number[];
+        naturalD20: number;
+        damageDiceFormula?: string;
+        damageType?: string;
+        amplifyDamageFormula?: string;
+      };
     }>('/api/v1/dice/roll', {
       label: 'Ataque de Espada',
       kind: 'attack',
       modifier: 5,
       advantage: 'advantage',
       amplifyThreshold: 15,
+      damageDiceFormula: '1d8+3',
+      damageType: 'Cortante',
+      amplifyDamageFormula: '1d6',
     });
     expect(rollRes.status).toBe(200);
     expect(rollRes.data.result.rolls).toHaveLength(2);
+    expect(rollRes.data.result.damageDiceFormula).toBe('1d8+3');
+    expect(rollRes.data.result.amplifyDamageFormula).toBe('1d6');
 
     const catharsisRes = await postJson<{
-      result: { catharsisInterventions: Array<{ dieRoll: number; mode: string }> };
+      result: {
+        catharsisInterventions: Array<{ dieRoll: number; mode: string }>;
+        damageDiceFormula?: string;
+        amplifyDamageFormula?: string;
+      };
     }>('/api/v1/dice/catharsis', {
       result: rollRes.data.result,
       mode: 'add',
     });
     expect(catharsisRes.status).toBe(200);
     expect(catharsisRes.data.result.catharsisInterventions).toHaveLength(1);
+    // Catarse preserva metadados da arma para que o botão de dano continue disponível
+    expect(catharsisRes.data.result.damageDiceFormula).toBe('1d8+3');
+    expect(catharsisRes.data.result.amplifyDamageFormula).toBe('1d6');
+
+    const damageRes = await postJson<{
+      result: {
+        kind: string;
+        triggeredAmplify: boolean;
+        diceGroups?: Array<{ diceCount: number; diceSides: number }>;
+        modifier: number;
+        total: number;
+      };
+    }>('/api/v1/dice/roll', {
+      label: 'Dano: Espada (Cortante)',
+      kind: 'damage',
+      modifier: 0,
+      damageDiceFormula: '1d8+3',
+      damageType: 'Cortante',
+      amplifyThreshold: 15,
+      amplifyDamageFormula: '1d6',
+      attackRollValue: 16,
+    });
+    expect(damageRes.status).toBe(200);
+    expect(damageRes.data.result.kind).toBe('damage');
+    expect(damageRes.data.result.triggeredAmplify).toBe(true);
+    expect(damageRes.data.result.diceGroups).toHaveLength(2);
+    expect(damageRes.data.result.modifier).toBe(3);
 
     // Pool de atributos
     const poolRes = await postJson<{ modifiers: number[]; rawTotals: number[] }>(

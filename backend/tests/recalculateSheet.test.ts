@@ -99,6 +99,8 @@ describe('Motor de Regras Determinístico (recalculateSheet)', () => {
     expect(sheet.computed.attacks[0]?.attackBonus).toBe(5);
     expect(sheet.computed.attacks[0]?.damageFormula).toBe('1d8+3');
     expect(sheet.computed.attacks[0]?.amplifyNote).toBe('Ampliar 15+ (+1d6)');
+    expect(sheet.computed.attacks[0]?.amplifyThreshold).toBe(15);
+    expect(sheet.computed.attacks[0]?.amplifyBonusDice).toBe('1d6');
   });
 
   it('promove perícia duplicada na criação (Legado + Antecedente) para Expert (p. 111)', () => {
@@ -217,5 +219,130 @@ describe('Motor de Regras Determinístico (recalculateSheet)', () => {
       session: { ...base.session, shadowPointsSpent: 5 },
     });
     expect(s5.computed.shadowHealingStatus).toBe('blocked');
+  });
+
+  it('aplica e reverte efeitos ativos temporários (deslocamento +3m, multiplicador, proteções mínimas e bônus customizados)', () => {
+    const base = makeBaseCombatente();
+    expect(base.computed.effectiveDisplacement).toBe(9);
+    const baseDesProt = base.computed.protections.DES.total;
+    const baseIntProt = base.computed.protections.INT.total;
+    const baseAtk = base.computed.attacks[0]!.attackBonus;
+
+    // 1. Ativa "Sempre em Fuga" (+3 m deslocamento) + "Escudo Arcano" (+2 todas as proteções) + "Força dos Cardumes" (+1 DES, +2 Ataque)
+    const withEffects = recalculateSheet({
+      ...base,
+      session: {
+        ...base.session,
+        activeEffects: [
+          {
+            id: 'fx-fuga',
+            sourceId: 'bg-sempre-em-fuga',
+            sourceKind: 'ability',
+            name: 'Sempre em Fuga',
+            duration: 'Até o fim do turno',
+            epCostPaid: 1,
+            bonuses: [
+              { target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 3 } },
+            ],
+            activatedAt: '2026-12-14T22:00:00.000Z',
+          },
+          {
+            id: 'fx-escudo',
+            sourceId: 'escudo-arcano',
+            sourceKind: 'spell',
+            name: 'Escudo Arcano',
+            epCostPaid: 1,
+            bonuses: [
+              { target: { type: 'AllProtections' }, modifier: { type: 'Fixed', value: 2 } },
+            ],
+            activatedAt: '2026-12-14T22:00:00.000Z',
+          },
+          {
+            id: 'fx-cardumes',
+            sourceId: 'gorgon-forca-cardumes',
+            sourceKind: 'talent',
+            name: 'Força dos Cardumes',
+            bonuses: [
+              { target: { type: 'Protection', attribute: 'DES' }, modifier: { type: 'Fixed', value: 1 } },
+              { target: { type: 'WeaponAttack' }, modifier: { type: 'Fixed', value: 2 } },
+            ],
+            activatedAt: '2026-12-14T22:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    expect(withEffects.computed.baseDisplacement).toBe(12);
+    expect(withEffects.computed.effectiveDisplacement).toBe(12);
+    expect(withEffects.computed.displacementBreakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Sempre em Fuga', value: 3 }),
+      ])
+    );
+    expect(withEffects.computed.protections.DES.total).toBe(baseDesProt + 3);
+    expect(withEffects.computed.protections.INT.total).toBe(baseIntProt + 2);
+    expect(withEffects.computed.protections.INT.breakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Escudo Arcano', value: 2 }),
+      ])
+    );
+    expect(withEffects.computed.attacks[0]?.attackBonus).toBe(baseAtk + 2);
+
+    // 2. Velocidade de Enoch (×2 deslocamento + +2 prot físicas) + Pele-Casca (mín. 16 físicas) + Aspecto Aracnoide (escalada)
+    const withSpellMods = recalculateSheet({
+      ...base,
+      session: {
+        ...base.session,
+        activeEffects: [
+          {
+            id: 'fx-enoch',
+            sourceId: 'velocidade-de-enoch',
+            sourceKind: 'spell',
+            name: 'Velocidade de Enoch',
+            bonuses: [
+              { target: { type: 'PhysicalProtections' }, modifier: { type: 'Fixed', value: 2 } },
+            ],
+            displacementMultiplier: 2,
+            activatedAt: '2026-12-14T22:00:00.000Z',
+          },
+          {
+            id: 'fx-casca',
+            sourceId: 'pele-casca',
+            sourceKind: 'spell',
+            name: 'Pele-Casca',
+            bonuses: [],
+            minPhysicalProtection: 16,
+            activatedAt: '2026-12-14T22:00:00.000Z',
+          },
+          {
+            id: 'fx-aracnoide',
+            sourceId: 'aspecto-aracnoide',
+            sourceKind: 'spell',
+            name: 'Aspecto Aracnoide',
+            bonuses: [],
+            specialMovements: [{ kind: 'escalada', matchTerrestrial: true }],
+            activatedAt: '2026-12-14T22:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    expect(withSpellMods.computed.effectiveDisplacement).toBe(18);
+    expect(withSpellMods.computed.specialMovements.escalada).toBe(18);
+    // DES base era 11 + 2 (Enoch) = 13 → Pele-Casca eleva para 16
+    expect(withSpellMods.computed.protections.DES.total).toBe(16);
+
+    // 3. Desativar todos os efeitos restaura exatamente os valores originais
+    const reverted = recalculateSheet({
+      ...withEffects,
+      session: {
+        ...withEffects.session,
+        activeEffects: [],
+      },
+    });
+    expect(reverted.computed.effectiveDisplacement).toBe(9);
+    expect(reverted.computed.protections.DES.total).toBe(baseDesProt);
+    expect(reverted.computed.protections.INT.total).toBe(baseIntProt);
+    expect(reverted.computed.attacks[0]?.attackBonus).toBe(baseAtk);
   });
 });

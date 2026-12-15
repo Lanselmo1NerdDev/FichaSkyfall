@@ -112,6 +112,14 @@ export const diceKindSchema = z.enum([
   'custom',
 ]);
 
+export const diceRollGroupSchema = z.object({
+  label: z.string().optional(),
+  diceCount: z.number().int().min(1).max(100),
+  diceSides: z.number().int().min(2).max(1000),
+  rolls: z.array(z.number()),
+  subtotal: z.number(),
+});
+
 export const diceRollRequestSchema = z.object({
   label: z.string().min(1),
   kind: diceKindSchema,
@@ -122,6 +130,12 @@ export const diceRollRequestSchema = z.object({
   diceCount: z.number().int().min(1).max(100).optional(),
   diceSides: z.number().int().min(2).max(1000).optional(),
   damageDiceFormula: z.string().optional(),
+  damageType: z.string().optional(),
+  amplifyDamageFormula: z.string().optional(),
+  attackRollValue: z.number().int().optional(),
+  attackNaturalD20: z.number().int().min(1).max(20).optional(),
+  includeAmplifyDamage: z.boolean().optional(),
+  isCriticalDamage: z.boolean().optional(),
 });
 
 export const catharsisRequestSchema = z.object({
@@ -130,10 +144,11 @@ export const catharsisRequestSchema = z.object({
     timestamp: z.string(),
     label: z.string(),
     kind: diceKindSchema,
-    diceCount: z.number().int().min(1).max(100).optional(),
+    diceCount: z.number().int().min(0).max(100).optional(),
     diceSides: z.number().int().min(2).max(1000).optional(),
     rolls: z.array(z.number()),
     rollSets: z.array(z.array(z.number())).optional(),
+    diceGroups: z.array(diceRollGroupSchema).optional(),
     chosenRoll: z.number(),
     modifier: z.number(),
     catharsisInterventions: z.array(
@@ -148,6 +163,10 @@ export const catharsisRequestSchema = z.object({
     isCriticalMiss: z.boolean(),
     triggeredAmplify: z.boolean(),
     amplifyThreshold: z.number().optional(),
+    amplifyDamageFormula: z.string().optional(),
+    damageDiceFormula: z.string().optional(),
+    damageType: z.string().optional(),
+    attackRollValue: z.number().int().optional(),
     advantage: z.enum(['normal', 'advantage', 'disadvantage']),
   }),
   mode: z.enum(['add', 'subtract']),
