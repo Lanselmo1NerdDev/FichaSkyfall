@@ -600,18 +600,22 @@ export function VitalsAndTrackers({
       {/* Campo de Efeitos Ativos */}
       <section
         aria-label="Efeitos Ativos"
-        className={`rounded-lg border px-4 py-2.5 flex flex-wrap items-center gap-2 transition ${
+        className={`skyfall-card rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 transition ${
           activeEffects.length > 0
-            ? 'border-danger/45 bg-danger/5 dark:bg-danger/10'
-            : 'border-border bg-surface'
+            ? 'border-primary/50 dark:border-accent/55 bg-primary/5 dark:bg-primary/15'
+            : ''
         }`}
       >
         <button
           type="button"
           onClick={() => onOpenActiveEffects?.('active')}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-danger hover:underline cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-primary dark:text-accent hover:underline cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+          <span
+            aria-hidden="true"
+            className="w-1.5 h-1.5 rotate-45 border border-primary dark:border-accent bg-primary/20 dark:bg-accent/20 shrink-0"
+          />
+          <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent" />
           Efeitos Ativos ({activeEffects.length})
         </button>
 
@@ -627,7 +631,7 @@ export function VitalsAndTrackers({
               <span
                 key={effect.id}
                 title={effect.description || effect.name}
-                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full bg-danger text-white text-xs font-semibold shadow-xs"
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full bg-primary text-primary-foreground border border-accent/50 text-xs font-semibold shadow-xs"
               >
                 <span>
                   {effect.name}
@@ -659,7 +663,7 @@ export function VitalsAndTrackers({
           <button
             type="button"
             onClick={() => onOpenActiveEffects(activeEffects.length > 0 ? 'active' : 'add')}
-            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-surface-elevated text-[11px] font-semibold text-foreground hover:border-danger hover:text-danger transition cursor-pointer"
+            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-surface-elevated text-[11px] font-semibold text-foreground hover:border-primary dark:hover:border-accent hover:text-primary dark:hover:text-accent transition cursor-pointer"
           >
             <Plus className="w-3 h-3" /> Gerenciar
           </button>
@@ -667,11 +671,11 @@ export function VitalsAndTrackers({
       </section>
 
       {/* Condições Ativas */}
-      <div className="rounded-lg border border-border bg-surface px-4 py-2.5 flex flex-wrap items-center gap-2">
+      <div className="skyfall-card rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setShowConditions((v) => !v)}
-          className="text-xs font-semibold text-accent hover:underline cursor-pointer"
+          className="text-xs font-semibold text-primary dark:text-accent hover:underline cursor-pointer"
         >
           Condições ({session.activeConditionIds.length + effectGrantedConditions.length}){' '}
           {showConditions ? '▲' : '▼'}
@@ -700,9 +704,9 @@ export function VitalsAndTrackers({
               type="button"
               onClick={() => onOpenActiveEffects?.('active')}
               title={`${cond?.description ?? ''} (Concedida por um Efeito Ativo)`}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-danger/15 text-danger border border-danger/40 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-plum-ribbon/85 text-plum-ribbon-foreground dark:bg-primary/30 dark:text-accent border border-primary/30 dark:border-accent/40 text-xs font-semibold cursor-pointer"
             >
-              <Sparkles className="w-3 h-3 text-amber-500" />
+              <Sparkles className="w-3 h-3 text-primary dark:text-accent" />
               {cond?.name ?? id}
             </button>
           );

@@ -55,7 +55,7 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
                   <span>{attr}</span>
                   {attrBoosted && (
                     <Sparkles
-                      className="w-3 h-3 text-amber-500"
+                      className="w-3 h-3 text-primary dark:text-accent"
                       aria-label="Modificado por efeito ativo"
                     />
                   )}
@@ -64,7 +64,7 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
                 <div
                   className={`text-3xl font-display font-bold group-hover:text-accent transition ${
                     attrBoosted
-                      ? 'text-emerald-700 dark:text-emerald-400'
+                      ? 'text-primary dark:text-accent'
                       : 'text-foreground'
                   }`}
                 >
@@ -75,7 +75,7 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
               <div
                 className={`rounded-md border px-2 py-1.5 flex items-center justify-between text-xs ${
                   protBoosted
-                    ? 'border-emerald-600/60 bg-emerald-600/12'
+                    ? 'border-primary/65 dark:border-accent/70 bg-primary/15 dark:bg-primary/35'
                     : prot.proficient
                       ? 'border-accent/60 bg-primary/25'
                       : 'border-border bg-surface-elevated'
@@ -87,13 +87,13 @@ export function AttributesProtectionsGrid({ sheet }: Props) {
                 <div className="flex items-center gap-1">
                   {protBoosted && (
                     <Sparkles
-                      className="w-3 h-3 text-amber-500"
+                      className="w-3 h-3 text-primary dark:text-accent"
                       aria-label="Proteção modificada por efeito ativo"
                     />
                   )}
                   <strong
                     className={`text-sm ${
-                      protBoosted ? 'text-emerald-700 dark:text-emerald-300' : ''
+                      protBoosted ? 'text-primary dark:text-accent' : ''
                     }`}
                   >
                     {prot.total}

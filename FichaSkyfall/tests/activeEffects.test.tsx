@@ -310,12 +310,9 @@ describe('Efeitos Ativos e Ativação de Habilidades com gasto de PE', () => {
     const activateBtn = screen.getByRole('button', { name: /Ativar \(1 PE\)/i });
     fireEvent.click(activateBtn);
 
-    // Efeito aparece no campo de Efeitos Ativos e o botão flutuante mostra badge "1"
+    // Efeito aparece no campo de Efeitos Ativos
     await waitFor(() => {
       expect(screen.getAllByText('Efeitos Ativos (1)').length).toBeGreaterThanOrEqual(1);
-      expect(
-        screen.getByRole('button', { name: /Abrir Efeitos Ativos \(1 ativos\)/i })
-      ).toBeInTheDocument();
     });
 
     // Volta para Perícias & Combate e verifica que o deslocamento está ajustado para 12 m
@@ -345,8 +342,8 @@ describe('Efeitos Ativos e Ativação de Habilidades com gasto de PE', () => {
       </MemoryRouter>
     );
 
-    // Clica no botão flutuante ✨ de Efeitos Ativos
-    fireEvent.click(screen.getByRole('button', { name: /Abrir Efeitos Ativos/i }));
+    // Clica no campo central Efeitos Ativos (0) para abrir o modal
+    fireEvent.click(screen.getByRole('button', { name: /Efeitos Ativos \(0\)/i }));
 
     // Verifica modal e estado vazio com as 3 abas
     expect(screen.getByRole('dialog')).toBeInTheDocument();
