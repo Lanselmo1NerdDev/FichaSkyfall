@@ -6,7 +6,7 @@ const DEFAULT_SETTINGS = {
   syncEp: true,
   syncTempEp: true,
   syncShadow: true,
-  bidirectional: false,
+  bidirectional: true,
 };
 
 /** @type {Map<number, { tabId: number, title: string, url?: string, isGm: boolean, hasOfficialSheet: boolean }>} */
@@ -181,7 +181,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         syncTempEp: Boolean(extSettings.syncTempEp) && (incoming.syncTempEp ?? true),
         syncShadow: Boolean(extSettings.syncShadow) && (incoming.syncShadow ?? true),
         bidirectional:
-          Boolean(extSettings.bidirectional) || Boolean(incoming.bidirectional),
+          Boolean(extSettings.bidirectional) && (incoming.bidirectional ?? true),
       };
 
       chrome.tabs
@@ -286,21 +286,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   // Sincronização bidirecional (Roll20 -> FichaSkyfall)
   if (msg.type === 'ROLL20_VITALS_CHANGED') {
-    chrome.tabs.query({}).then((allTabs) => {
-      for (const tab of allTabs) {
-        if (!tab.id || !tab.url || tab.url.startsWith('https://app.roll20.net/')) {
-          continue;
-        }
-        chrome.tabs
-          .sendMessage(tab.id, {
-            type: 'ROLL20_VITALS_CHANGED',
-            roll20CharId: msg.roll20CharId,
-            characterName: msg.characterName,
-            vitals: msg.vitals,
-          })
-          .catch(() => {});
-      }
-    });
+    getStoredSettings()
+      .then((extSettings) => {
+        if (!extSettings.bidirectional) return;
+        return chrome.tabs.query({}).then((allTabs) => {
+          for (const tab of allTabs) {
+            if (!tab.id || !tab.url || tab.url.startsWith('https://app.roll20.net/')) {
+              continue;
+            }
+            chrome.tabs
+              .sendMessage(tab.id, {
+                type: 'ROLL20_VITALS_CHANGED',
+                roll20CharId: msg.roll20CharId,
+                characterName: msg.characterName,
+                vitals: msg.vitals,
+              })
+              .catch(() => {});
+          }
+        });
+      })
+      .catch(() => {});
     sendResponse({ ok: true });
     return false;
   }

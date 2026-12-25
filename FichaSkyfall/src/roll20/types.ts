@@ -28,7 +28,7 @@ export const DEFAULT_ROLL20_VITALS_SETTINGS: Roll20VitalsSyncSettings = {
   syncEp: true,
   syncTempEp: true,
   syncShadow: true,
-  bidirectional: false,
+  bidirectional: true,
 };
 
 export interface Roll20VitalsPayload {
