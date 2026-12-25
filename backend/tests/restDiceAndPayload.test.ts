@@ -331,6 +331,76 @@ describe('Descansos (p. 60), Rolador de Dados & Catarse (p. 21) e Persistência 
     expect(damageWithCatharsis.diceGroups).toHaveLength(2);
   });
 
+  it('suporta dado extra de vantagem (3d20), dados bônus em testes (Orientação/Mapeamento) e dados extras de dano', () => {
+    const seq = (values: number[]) => {
+      let i = 0;
+      return () => values[i++ % values.length]!;
+    };
+
+    // Persistência Élfica: Vantagem com +1 dado extra -> 3d20: [5, 19, 11], escolhe 19 + 3 = 22
+    const tripleAdv = rollDice(
+      {
+        label: 'Intimidação (CAR)',
+        kind: 'test',
+        modifier: 3,
+        advantage: 'advantage',
+        extraAdvantageDice: 1,
+        appliedEffectLabels: ['Vantagem: Inflar, Persistência Élfica (+1 dado)'],
+      },
+      seq([4 / 20, 18 / 20, 10 / 20])
+    );
+    expect(tripleAdv.rolls).toEqual([5, 19, 11]);
+    expect(tripleAdv.chosenRoll).toBe(19);
+    expect(tripleAdv.total).toBe(22);
+    expect(tripleAdv.appliedEffectLabels).toEqual([
+      'Vantagem: Inflar, Persistência Élfica (+1 dado)',
+    ]);
+
+    // Orientação (+1d4) + Mapeamento (+10): d20=12, mod=+2, 1d4=3, +10 => total 27 (não é crítico)
+    const withBonusDice = rollDice(
+      {
+        label: 'Natureza (INT)',
+        kind: 'test',
+        modifier: 2,
+        advantage: 'normal',
+        bonusDice: [
+          { formula: '1d4', label: 'Orientação' },
+          { formula: '+10', label: 'Mapeamento de Brunmul' },
+        ],
+      },
+      seq([11 / 20, 0.5]) // d20=12, d4=3
+    );
+    expect(withBonusDice.naturalD20).toBe(12);
+    expect(withBonusDice.isCriticalHit).toBe(false);
+    expect(withBonusDice.bonusDiceRolls).toEqual([
+      { label: 'Orientação', formula: '1d4', rolls: [3], subtotal: 3 },
+      { label: 'Mapeamento de Brunmul', formula: '+10', rolls: [], subtotal: 10 },
+    ]);
+    expect(withBonusDice.total).toBe(27);
+
+    // Dano com Arma Elemental (+1d4) em Crítico dobra ambos os dados (2d8 + 2d4 + 3)
+    const extraDmgCrit = rollDice(
+      {
+        label: 'Dano: Espada Longa (Cortante)',
+        kind: 'damage',
+        modifier: 0,
+        damageDiceFormula: '1d8+3',
+        extraDamageDice: [{ formula: '1d4', label: 'Arma Elemental' }],
+        isCriticalDamage: true,
+      },
+      seq([0.5, 0.5, 0.5, 0.75]) // 2d8=[5,5]=10, 2d4=[3,4]=7, +3 = 20
+    );
+    expect(extraDmgCrit.diceGroups).toHaveLength(2);
+    expect(extraDmgCrit.diceGroups?.[1]).toMatchObject({
+      label: 'Arma Elemental · Crítico 2×',
+      diceCount: 2,
+      diceSides: 4,
+      rolls: [3, 4],
+      subtotal: 7,
+    });
+    expect(extraDmgCrit.total).toBe(20);
+  });
+
   it('gera pool de atributos Convencional respeitando soma mínima +6 (p. 154)', () => {
     const pool = rollAttributePool('rolled');
     expect(pool.modifiers).toHaveLength(6);

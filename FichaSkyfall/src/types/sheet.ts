@@ -203,6 +203,43 @@ export interface ActiveEffectSpecialMovement {
   matchTerrestrial?: boolean;
 }
 
+export type ActiveEffectRollScope =
+  | { type: 'all_rolls' }
+  | { type: 'all_tests' }
+  | { type: 'initiative' }
+  | {
+      type: 'attacks';
+      meleeOnly?: boolean;
+      rangedOnly?: boolean;
+      spellOnly?: boolean;
+      weaponOnly?: boolean;
+    }
+  | { type: 'attributes'; attributes: AttributeKey[] }
+  | { type: 'skills'; skillIds: SkillId[]; attribute?: AttributeKey };
+
+export interface ActiveEffectRollModifier {
+  mode: 'advantage' | 'disadvantage';
+  scope: ActiveEffectRollScope;
+  /** Dado(s) extra(s) de vantagem (ex.: Persistência Élfica: +1 dado -> 3d20) */
+  extraDice?: number;
+  label?: string;
+}
+
+export interface ActiveEffectRollBonus {
+  /** Fórmula de dado ("1d4", "1d6", "specialized_die") ou valor fixo ("+10") */
+  formula: string;
+  scope: ActiveEffectRollScope;
+  label?: string;
+}
+
+export interface ActiveEffectBonusDamage {
+  formula: string;
+  damageType?: DamageType;
+  meleeOnly?: boolean;
+  rangedOnly?: boolean;
+  label?: string;
+}
+
 export interface ActiveEffect {
   id: string;
   sourceId?: string;
@@ -212,10 +249,23 @@ export interface ActiveEffect {
   duration?: string;
   epCostPaid?: number;
   bonuses: ActiveEffectBonus[];
+  rollModifiers?: ActiveEffectRollModifier[];
+  rollBonuses?: ActiveEffectRollBonus[];
+  bonusDamageDice?: ActiveEffectBonusDamage[];
   grantedConditionIds?: string[];
   displacementMultiplier?: number;
   minPhysicalProtection?: number;
   specialMovements?: ActiveEffectSpecialMovement[];
+  /** Bônus de alcance em metros em ataques corpo a corpo (ex.: Inflar +1,5 m) */
+  meleeReachBonus?: number;
+  /** Usa o atributo-chave de conjuração para ataque e dano de armas */
+  useSpellcastingAttrForWeapons?: boolean;
+  /** Reduz em N PE o custo de ativação de habilidades (mín. 1 PE) */
+  abilityEpCostReduction?: number;
+  /** Se true, desativa automaticamente após ser aplicado em uma rolagem */
+  consumeOnRoll?: boolean;
+  /** Tags informativas curtas para efeitos sem fórmula numérica */
+  extraBadges?: string[];
   activatedAt: string;
 }
 
@@ -225,6 +275,7 @@ export interface CustomEffectEnhancement {
   extraEpCost: number;
   description?: string;
   bonuses: ActiveEffectBonus[];
+  rollModifiers?: ActiveEffectRollModifier[];
 }
 
 export interface CustomEffectTemplate {
@@ -234,7 +285,14 @@ export interface CustomEffectTemplate {
   duration?: string;
   epCost?: number;
   bonuses: ActiveEffectBonus[];
+  rollModifiers?: ActiveEffectRollModifier[];
   enhancements?: CustomEffectEnhancement[];
+}
+
+export interface ComputedAttackExtraDamage {
+  formula: string;
+  damageType?: DamageType;
+  sourceName: string;
 }
 
 export interface ComputedAttack {
@@ -246,6 +304,9 @@ export interface ComputedAttack {
   damageFormula: string;
   damageType?: DamageType;
   range?: string;
+  rangeBoosted?: boolean;
+  isRanged?: boolean;
+  extraDamageDice?: ComputedAttackExtraDamage[];
   descriptors: string[];
   amplifyNote?: string;
   amplifyThreshold?: number;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { SkyfallSheet, StoredSkyfallSheet } from '@/types';
 import {
@@ -9,8 +9,11 @@ import {
   deactivateEffectOnSheet,
   getCatalogActiveEffectSpec,
   resolveActivationOptions,
+  resolveCombinedRollForSheet,
+  resolveRollEffectsForSheet,
 } from '@/data';
 import { setRulesApiFetch } from '@/services';
+import { useDiceStore } from '@/store/useDiceStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import { SheetPage } from '@/pages/SheetPage';
 
@@ -458,19 +461,20 @@ describe('Efeitos Ativos e Ativação de Habilidades com gasto de PE', () => {
     fireEvent.click(activateBtns[0]!);
 
     // Modal "USAR ADAPTABILIDADE NATURAL" aparece com as opções desbloqueadas
-    expect(
-      screen.getByRole('dialog', { name: /Usar Adaptabilidade Natural/i })
-    ).toBeInTheDocument();
-    expect(screen.getByText(/PE atual:/i)).toBeInTheDocument();
-    expect(screen.getByText('Custo: 1 PE')).toBeInTheDocument();
-    expect(screen.getByText('Custo: 2 PE')).toBeInTheDocument();
+    const modal = screen.getByRole('dialog', {
+      name: /Usar Adaptabilidade Natural/i,
+    });
+    expect(modal).toBeInTheDocument();
+    expect(within(modal).getByText(/PE atual:/i)).toBeInTheDocument();
+    expect(within(modal).getByText('Custo: 1 PE')).toBeInTheDocument();
+    expect(within(modal).getByText('Custo: 2 PE')).toBeInTheDocument();
 
     // Seleciona a versão aumentada (+2 de Redução de Dano física — Custo: 2 PE)
-    const rdRadio = screen.getByRole('radio', {
+    const rdRadio = within(modal).getByRole('radio', {
       name: /\+2 de Redução de Dano física/i,
     });
     fireEvent.click(rdRadio);
-    fireEvent.click(screen.getByRole('button', { name: /^Usar$/i }));
+    fireEvent.click(within(modal).getByRole('button', { name: /^Usar$/i }));
 
     // Fecha modal, gasta 2 PE (5 -> 3), ativa "Adaptabilidade Natural (+2 RD)" e aumenta RD para 2
     await waitFor(() => {
@@ -482,5 +486,252 @@ describe('Efeitos Ativos e Ativação de Habilidades com gasto de PE', () => {
       );
       expect(updated?.computed.physicalDamageReduction).toBe(2);
     });
+  });
+
+  it('aplica vantagem automática ao ativar "Inflar" (Bufonin) em CAR (Intimidação/Diplomacia) na UI e não aplica em outras perícias', async () => {
+    const rolledSpecs: Array<Record<string, unknown>> = [];
+    const bufoninSheet = makeTestSheet({
+      id: 'sheet-bufonin-1',
+      name: 'Grok Bufonin',
+      legacyId: 'anuro',
+      heritageId: 'anuro-bufonin',
+      backgroundId: 'aristocrata',
+      session: {
+        ...makeTestSheet().session,
+        currentEp: 3,
+        tempEp: 0,
+      },
+    });
+    const { computed: _c, appliedBonuses: _b, ...rest } = bufoninSheet;
+    useSheetsStore.setState({
+      sheets: { [bufoninSheet.id]: { ...rest, __stripped__: true } },
+      computedCache: { [bufoninSheet.id]: bufoninSheet },
+      activeSheetId: bufoninSheet.id,
+      engineError: null,
+    });
+    useDiceStore.setState({ advantageMode: 'normal', history: [], isOpen: false });
+
+    setRulesApiFetch(
+      vi.fn(async (input, init) => {
+        const url = String(input);
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        if (url.endsWith('/api/v1/sheets/validate-and-save')) {
+          const recalculated = mockRecalculate(body.sheet as SkyfallSheet);
+          const { computed: _c2, appliedBonuses: _b2, ...rest2 } = recalculated;
+          const stored: StoredSkyfallSheet = { ...rest2, __stripped__: true };
+          return new Response(
+            JSON.stringify({
+              sheet: recalculated,
+              stored,
+              summary: { name: recalculated.name, level: recalculated.level },
+              validation: { valid: true, errors: [], warnings: [] },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url.endsWith('/api/v1/dice/roll')) {
+          rolledSpecs.push(body);
+          return new Response(
+            JSON.stringify({
+              result: {
+                id: `roll-${rolledSpecs.length}`,
+                timestamp: new Date().toISOString(),
+                label: body.label,
+                kind: body.kind,
+                diceCount: 1,
+                diceSides: 20,
+                rolls: body.advantage === 'advantage' ? [7, 18] : [11],
+                chosenRoll: body.advantage === 'advantage' ? 18 : 11,
+                modifier: body.modifier,
+                catharsisInterventions: [],
+                total: (body.advantage === 'advantage' ? 18 : 11) + body.modifier,
+                naturalD20: body.advantage === 'advantage' ? 18 : 11,
+                isCriticalHit: false,
+                isCriticalMiss: false,
+                triggeredAmplify: false,
+                advantage: body.advantage ?? 'normal',
+                appliedEffectLabels: body.appliedEffectLabels,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ error: { message: 'Not mocked' } }), {
+          status: 404,
+        });
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/ficha/sheet-bufonin-1']}>
+        <Routes>
+          <Route path="/ficha/:id" element={<SheetPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Abre Habilidades & Talentos e ativa "Inflar" (1 PE)
+    fireEvent.click(screen.getByRole('button', { name: /Habilidades & Talentos/i }));
+    expect(screen.getByText('Inflar')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Ativar \(1 PE\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Efeitos Ativos (1)').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Volta para Perícias & Combate: Intimidação e Diplomacia exibem badge Vantagem
+    fireEvent.click(screen.getByRole('button', { name: /Perícias & Combate/i }));
+    expect(screen.getAllByText('Vantagem')).toHaveLength(2);
+
+    // Rola Intimidação (CAR) -> deve rolar com Vantagem automaticamente!
+    fireEvent.click(screen.getByRole('button', { name: /Intimidação/i }));
+    await waitFor(() => {
+      expect(rolledSpecs).toHaveLength(1);
+    });
+    expect(rolledSpecs[0]?.advantage).toBe('advantage');
+    expect(rolledSpecs[0]?.appliedEffectLabels).toEqual(['Vantagem: Inflar']);
+
+    // Troca o atributo de Intimidação para FOR -> Inflar é apenas para CAR (Intimidação/Diplomacia)
+    fireEvent.change(screen.getByLabelText('Atributo para Intimidação'), {
+      target: { value: 'FOR' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Intimidação/i }));
+    await waitFor(() => {
+      expect(rolledSpecs).toHaveLength(2);
+    });
+    expect(rolledSpecs[1]?.advantage).toBe('normal');
+
+    // Rola Furtividade (DES) -> não recebe vantagem de Inflar
+    fireEvent.click(screen.getByRole('button', { name: /Furtividade/i }));
+    await waitFor(() => {
+      expect(rolledSpecs).toHaveLength(3);
+    });
+    expect(rolledSpecs[2]?.advantage).toBe('normal');
+  });
+
+  it('resolve vantagens, desvantagens, cancelamento, dados bônus e consumo automático de habilidades e magias temporárias', () => {
+    const base = makeTestSheet({
+      level: 5,
+      computed: {
+        ...makeTestSheet().computed,
+        classLevelsMap: { combatente: 0, especialista: 5, ocultista: 0 },
+      },
+    });
+
+    // 1. Escuridão -> vantagem em DES (Furtividade), mas não em Percepção
+    const withEscuridao = activateEffectOnSheet(
+      base,
+      getCatalogActiveEffectSpec('escuridao')!,
+      { spendEp: false }
+    ).sheet;
+    expect(
+      resolveRollEffectsForSheet(withEscuridao, {
+        kind: 'test',
+        attribute: 'DES',
+        skillId: 'furtividade',
+      }).effectAdvantage
+    ).toBe('advantage');
+    expect(
+      resolveRollEffectsForSheet(withEscuridao, {
+        kind: 'test',
+        attribute: 'SAB',
+        skillId: 'percepcao',
+      }).effectAdvantage
+    ).toBe('normal');
+
+    // 2. Eureka -> efeito temporário (não instantOnly), dá vantagem em INT/SAB e marca consumeOnRoll
+    const eurekaSpec = getCatalogActiveEffectSpec('bg-eureka')!;
+    expect(eurekaSpec.instantOnly).toBeFalsy();
+    const withEureka = activateEffectOnSheet(base, eurekaSpec, { spendEp: false }).sheet;
+    const eurekaInt = resolveRollEffectsForSheet(withEureka, {
+      kind: 'test',
+      attribute: 'INT',
+      skillId: 'arcanismo',
+    });
+    expect(eurekaInt.effectAdvantage).toBe('advantage');
+    expect(eurekaInt.consumedEffectIds).toHaveLength(1);
+    const eurekaFor = resolveRollEffectsForSheet(withEureka, {
+      kind: 'test',
+      attribute: 'FOR',
+      skillId: 'preparo_fisico',
+    });
+    expect(eurekaFor.effectAdvantage).toBe('normal');
+    expect(eurekaFor.consumedEffectIds).toHaveLength(0);
+
+    // 3. Orientação (+1d4) e Rato de Biblioteca (+1d8 no nv.5 de Especialista) em teste de INT
+    const withOrientAndRato = activateEffectOnSheet(
+      activateEffectOnSheet(base, getCatalogActiveEffectSpec('orientacao')!, {
+        spendEp: false,
+      }).sheet,
+      getCatalogActiveEffectSpec('esp-rato-biblioteca')!,
+      { spendEp: false }
+    ).sheet;
+    const intRoll = resolveCombinedRollForSheet(withOrientAndRato, {
+      kind: 'test',
+      attribute: 'INT',
+      skillId: 'arcanismo',
+    });
+    expect(intRoll.bonusDice).toEqual([
+      { formula: '1d4', label: 'Orientação' },
+      { formula: '1d8', label: 'Rato de Biblioteca' },
+    ]);
+    expect(intRoll.consumedEffectIds).toHaveLength(2);
+
+    // 4. Invisibilidade da Testemunha -> condição Invisível concede vantagem em ataques
+    const withInvis = activateEffectOnSheet(
+      base,
+      getCatalogActiveEffectSpec('invisibilidade-da-testemunha')!,
+      { spendEp: false }
+    ).sheet;
+    expect(
+      resolveRollEffectsForSheet(withInvis, {
+        kind: 'attack',
+        attribute: 'DES',
+        isWeaponAttack: true,
+      }).effectAdvantage
+    ).toBe('advantage');
+
+    // 5. Cancelamento Vantagem + Desvantagem (Inflar + Envenenado = normal)
+    const withInflarAndPoison: SkyfallSheet = {
+      ...activateEffectOnSheet(
+        base,
+        getCatalogActiveEffectSpec('anuro-bufonin-inflar')!,
+        { spendEp: false }
+      ).sheet,
+      session: {
+        ...activateEffectOnSheet(
+          base,
+          getCatalogActiveEffectSpec('anuro-bufonin-inflar')!,
+          { spendEp: false }
+        ).sheet.session,
+        activeConditionIds: ['envenenado'],
+      },
+    };
+    const cancelled = resolveCombinedRollForSheet(withInflarAndPoison, {
+      kind: 'test',
+      attribute: 'CAR',
+      skillId: 'diplomacia',
+    });
+    expect(cancelled.advantage).toBe('normal');
+    expect(cancelled.appliedEffectLabels[0]).toMatch(/anulada por Desvantagem/i);
+
+    // 6. Sorriso de Sa'Al base consome ao rolar CAR; versão Contínua (+1 PC) não consome
+    const sorrisoOpts = resolveActivationOptions(
+      base,
+      getCatalogActiveEffectSpec('sorriso-de-sa-al')!,
+      { spendEp: false }
+    );
+    expect(sorrisoOpts).toHaveLength(2);
+    expect(sorrisoOpts[0]?.resolvedSpec.consumeOnRoll).toBe(true);
+    expect(sorrisoOpts[1]?.resolvedSpec.consumeOnRoll).toBe(false);
+
+    // 7. Aura Divina (Devoto) desbloqueia opção mecânica da Deusa escolhida (A Ordem -> +1 RD)
+    const devotoSheet = makeTestSheet({ deityId: 'ordem' });
+    const devotoOpts = resolveActivationOptions(
+      devotoSheet,
+      getCatalogActiveEffectSpec('devoto-init')!,
+      { spendEp: false }
+    );
+    expect(devotoOpts.some((o) => o.id === 'devoto-aura-ordem')).toBe(true);
   });
 });

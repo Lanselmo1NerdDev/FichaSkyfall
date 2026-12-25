@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import type {
   ActiveEffectBonus,
+  ActiveEffectRollModifier,
+  ActiveEffectRollScope,
   ActiveEffectSourceKind,
   AttributeKey,
   CustomEffectEnhancement,
@@ -28,6 +30,7 @@ import {
   DAMAGE_TYPES_LIST,
   findActiveEffectBySourceId,
   formatActiveEffectBonus,
+  formatRollModifierBadge,
   getAvailableEp,
   hasUnlockedEnhancements,
   listCharacterActivatableEffects,
@@ -68,6 +71,8 @@ const SOURCE_KIND_LABELS: Record<ActiveEffectSourceKind, string> = {
 
 const CUSTOM_TARGET_OPTIONS = [
   { value: 'Displacement', label: 'Deslocamento (m)' },
+  { value: 'RollAdvantage', label: 'Vantagem em Rolagens' },
+  { value: 'RollDisadvantage', label: 'Desvantagem em Rolagens' },
   { value: 'AllProtections', label: 'Todas as Proteções' },
   { value: 'PhysicalProtections', label: 'Proteções Físicas (FOR/DES/CON)' },
   { value: 'MentalProtections', label: 'Proteções Mentais (INT/SAB/CAR)' },
@@ -84,6 +89,15 @@ const CUSTOM_TARGET_OPTIONS = [
   { value: 'MaxVolume', label: 'Volume Máximo' },
   { value: 'DamageResistance', label: 'Resistência a Dano' },
   { value: 'DamageImmunity', label: 'Imunidade a Dano' },
+] as const;
+
+const CUSTOM_ROLL_SCOPE_OPTIONS = [
+  { value: 'all_rolls', label: 'Todos os testes e ataques' },
+  { value: 'all_tests', label: 'Todos os testes de atributo/perícia' },
+  { value: 'attacks', label: 'Ataques (armas e magias)' },
+  { value: 'initiative', label: 'Iniciativa' },
+  { value: 'attribute', label: 'Atributo específico' },
+  { value: 'skill', label: 'Perícia específica' },
 ] as const;
 
 export function ActiveEffectsModal({
@@ -107,6 +121,9 @@ export function ActiveEffectsModal({
   const [customEpCost, setCustomEpCost] = useState(0);
   const [customDescription, setCustomDescription] = useState('');
   const [customBonuses, setCustomBonuses] = useState<ActiveEffectBonus[]>([]);
+  const [customRollModifiers, setCustomRollModifiers] = useState<
+    ActiveEffectRollModifier[]
+  >([]);
   const [customEnhancements, setCustomEnhancements] = useState<
     CustomEffectEnhancement[]
   >([]);
@@ -121,6 +138,7 @@ export function ActiveEffectsModal({
   const [draftAttr, setDraftAttr] = useState<AttributeKey>('DES');
   const [draftSkill, setDraftSkill] = useState<SkillId>('preparo_fisico');
   const [draftDamageType, setDraftDamageType] = useState<DamageType>('Ígneo');
+  const [draftRollScopeKind, setDraftRollScopeKind] = useState<string>('skill');
 
   const activeEffects = sheet.session.activeEffects ?? [];
   const customEffects = sheet.customEffects ?? [];
@@ -175,8 +193,40 @@ export function ActiveEffectsModal({
 
   const isDamageToggleTarget =
     draftTargetKind === 'DamageResistance' || draftTargetKind === 'DamageImmunity';
+  const isRollAdvantageTarget =
+    draftTargetKind === 'RollAdvantage' || draftTargetKind === 'RollDisadvantage';
+
+  const buildDraftRollModifier = (): ActiveEffectRollModifier => {
+    const mode = draftTargetKind === 'RollDisadvantage' ? 'disadvantage' : 'advantage';
+    let scope: ActiveEffectRollScope;
+    switch (draftRollScopeKind) {
+      case 'all_rolls':
+        scope = { type: 'all_rolls' };
+        break;
+      case 'all_tests':
+        scope = { type: 'all_tests' };
+        break;
+      case 'attacks':
+        scope = { type: 'attacks' };
+        break;
+      case 'initiative':
+        scope = { type: 'initiative' };
+        break;
+      case 'attribute':
+        scope = { type: 'attributes', attributes: [draftAttr] };
+        break;
+      default:
+        scope = { type: 'skills', skillIds: [draftSkill] };
+        break;
+    }
+    return { mode, scope };
+  };
 
   const handleAddModifierToDraft = () => {
+    if (isRollAdvantageTarget) {
+      setCustomRollModifiers((prev) => [...prev, buildDraftRollModifier()]);
+      return;
+    }
     const parsed = Number.parseFloat(draftValue.replace(',', '.'));
     const numericVal = isDamageToggleTarget ? 1 : Number.isFinite(parsed) ? parsed : 0;
     if (!isDamageToggleTarget && numericVal === 0) return;
@@ -190,6 +240,22 @@ export function ActiveEffectsModal({
   };
 
   const handleAddEnhancementToDraft = () => {
+    if (isRollAdvantageTarget) {
+      const mod = buildDraftRollModifier();
+      const label = enhLabel.trim() || formatRollModifierBadge(mod);
+      setCustomEnhancements((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          label,
+          extraEpCost: Math.max(0, enhExtraEp),
+          bonuses: [],
+          rollModifiers: [mod],
+        },
+      ]);
+      setEnhLabel('');
+      return;
+    }
     const parsed = Number.parseFloat(enhValue.replace(',', '.'));
     const numericVal = isDamageToggleTarget ? 1 : Number.isFinite(parsed) ? parsed : 0;
     const bonus =
@@ -226,24 +292,29 @@ export function ActiveEffectsModal({
     }
 
     let finalBonuses = [...customBonuses];
-    if (finalBonuses.length === 0) {
-      const parsed = Number.parseFloat(draftValue.replace(',', '.'));
-      if (isDamageToggleTarget) {
-        finalBonuses = [
-          createSimpleCustomBonus(draftTargetKind, 1, {
-            attribute: draftAttr,
-            skillId: draftSkill,
-            damageType: draftDamageType,
-          }),
-        ];
-      } else if (Number.isFinite(parsed) && parsed !== 0) {
-        finalBonuses = [
-          createSimpleCustomBonus(draftTargetKind, parsed, {
-            attribute: draftAttr,
-            skillId: draftSkill,
-            damageType: draftDamageType,
-          }),
-        ];
+    let finalRollModifiers = [...customRollModifiers];
+    if (finalBonuses.length === 0 && finalRollModifiers.length === 0) {
+      if (isRollAdvantageTarget) {
+        finalRollModifiers = [buildDraftRollModifier()];
+      } else {
+        const parsed = Number.parseFloat(draftValue.replace(',', '.'));
+        if (isDamageToggleTarget) {
+          finalBonuses = [
+            createSimpleCustomBonus(draftTargetKind, 1, {
+              attribute: draftAttr,
+              skillId: draftSkill,
+              damageType: draftDamageType,
+            }),
+          ];
+        } else if (Number.isFinite(parsed) && parsed !== 0) {
+          finalBonuses = [
+            createSimpleCustomBonus(draftTargetKind, parsed, {
+              attribute: draftAttr,
+              skillId: draftSkill,
+              damageType: draftDamageType,
+            }),
+          ];
+        }
       }
     }
 
@@ -254,6 +325,8 @@ export function ActiveEffectsModal({
       duration: customDuration.trim() || undefined,
       epCost: Math.max(0, customEpCost),
       bonuses: finalBonuses,
+      rollModifiers:
+        finalRollModifiers.length > 0 ? finalRollModifiers : undefined,
       enhancements: customEnhancements.length > 0 ? customEnhancements : undefined,
     };
 
@@ -273,6 +346,7 @@ export function ActiveEffectsModal({
     setCustomDescription('');
     setCustomEpCost(0);
     setCustomBonuses([]);
+    setCustomRollModifiers([]);
     setCustomEnhancements([]);
     setShowEnhancementDraft(false);
     setFeedbackSuccess(
@@ -742,7 +816,25 @@ export function ActiveEffectsModal({
                       ))}
                     </select>
 
-                    {(draftTargetKind === 'Protection' || draftTargetKind === 'Attribute') && (
+                    {isRollAdvantageTarget && (
+                      <select
+                        aria-label="Escopo da vantagem ou desvantagem"
+                        value={draftRollScopeKind}
+                        onChange={(e) => setDraftRollScopeKind(e.target.value)}
+                        className="rounded border border-border bg-surface px-2 py-1.5"
+                      >
+                        {CUSTOM_ROLL_SCOPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {(draftTargetKind === 'Protection' ||
+                      draftTargetKind === 'Attribute' ||
+                      (isRollAdvantageTarget &&
+                        draftRollScopeKind === 'attribute')) && (
                       <select
                         aria-label="Escolher atributo"
                         value={draftAttr}
@@ -757,7 +849,8 @@ export function ActiveEffectsModal({
                       </select>
                     )}
 
-                    {draftTargetKind === 'Skill' && (
+                    {(draftTargetKind === 'Skill' ||
+                      (isRollAdvantageTarget && draftRollScopeKind === 'skill')) && (
                       <select
                         aria-label="Escolher perícia"
                         value={draftSkill}
@@ -787,7 +880,7 @@ export function ActiveEffectsModal({
                       </select>
                     )}
 
-                    {!isDamageToggleTarget && (
+                    {!isDamageToggleTarget && !isRollAdvantageTarget && (
                       <input
                         type="number"
                         step={draftTargetKind === 'Displacement' ? '0.5' : '1'}
@@ -808,7 +901,7 @@ export function ActiveEffectsModal({
                     </button>
                   </div>
 
-                  {customBonuses.length > 0 && (
+                  {(customBonuses.length > 0 || customRollModifiers.length > 0) && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {customBonuses.map((b, idx) => (
                         <span
@@ -822,6 +915,26 @@ export function ActiveEffectsModal({
                               setCustomBonuses((prev) => prev.filter((_, i) => i !== idx))
                             }
                             aria-label="Remover modificador"
+                            className="hover:text-danger cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                      {customRollModifiers.map((rm, idx) => (
+                        <span
+                          key={`rm-${idx}-${formatRollModifierBadge(rm)}`}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-plum-ribbon/80 text-plum-ribbon-foreground dark:bg-primary/30 dark:text-accent border border-primary/25 dark:border-accent/35"
+                        >
+                          {formatRollModifierBadge(rm)}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomRollModifiers((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            aria-label="Remover modificador de rolagem"
                             className="hover:text-danger cursor-pointer"
                           >
                             ×
@@ -884,7 +997,7 @@ export function ActiveEffectsModal({
                             className="w-14 rounded border border-border bg-surface-elevated px-2 py-1 text-center font-bold text-foreground"
                           />
                         </label>
-                        {!isDamageToggleTarget && (
+                        {!isDamageToggleTarget && !isRollAdvantageTarget && (
                           <label className="inline-flex items-center gap-1 text-muted">
                             <span>Valor</span>
                             <input
@@ -994,7 +1107,8 @@ export function ActiveEffectsModal({
                                 </span>
                               )}
                             </div>
-                            {tpl.bonuses.length > 0 && (
+                            {(tpl.bonuses.length > 0 ||
+                              (tpl.rollModifiers?.length ?? 0) > 0) && (
                               <div className="flex flex-wrap gap-1">
                                 {tpl.bonuses.map((b, i) => (
                                   <span
@@ -1002,6 +1116,14 @@ export function ActiveEffectsModal({
                                     className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
                                   >
                                     {formatActiveEffectBonus(b)}
+                                  </span>
+                                ))}
+                                {(tpl.rollModifiers ?? []).map((rm, i) => (
+                                  <span
+                                    key={`${tpl.id}-rm-${i}`}
+                                    className="text-[11px] font-semibold px-2 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/25 dark:text-accent border border-primary/20 dark:border-accent/30"
+                                  >
+                                    {formatRollModifierBadge(rm)}
                                   </span>
                                 ))}
                               </div>

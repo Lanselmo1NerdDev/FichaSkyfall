@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>FichaSkyfall — Roll20 Bridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="title-row">
+        <h1>FichaSkyfall ↔ Roll20</h1>
+        <span id="version-badge" class="badge">v0.1.0</span>
+      </div>
+      <p class="subtitle">Ponte para Ficha Oficial CapyCat Games</p>
+    </header>
+
+    <section class="card">
+      <div class="section-title">Mesas do Roll20 abertas</div>
+      <div id="tabs-list" class="tabs-list">Verificando abas...</div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Sincronização das 3 Barras do Token</div>
+      <p class="hint">
+        PV e PE temporários são somados no atual (ex.: <strong>12/10</strong>).
+      </p>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="syncHp" />
+        <span><strong>Barra 1 — PV</strong> <code>pvatuais</code></span>
+      </label>
+      <label class="toggle-row indent">
+        <input type="checkbox" id="syncTempHp" />
+        <span>Incluir <strong>PV Temporários</strong> na Barra 1</span>
+      </label>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="syncEp" />
+        <span><strong>Barra 2 — PE</strong> <code>character_enfase_atual</code></span>
+      </label>
+      <label class="toggle-row indent">
+        <input type="checkbox" id="syncTempEp" />
+        <span>Incluir <strong>PE Temporários</strong> na Barra 2</span>
+      </label>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="syncShadow" />
+        <span><strong>Barra 3 — Pontos de Sombra</strong> <code>pontos_de_sombra</code></span>
+      </label>
+
+      <div class="divider"></div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="bidirectional" />
+        <span><strong>Sincronização Bidirecional</strong> (Roll20 → FichaSkyfall)</span>
+      </label>
+    </section>
+
+    <section class="card tip-card">
+      <div class="section-title">Atributos das 3 Barras no Token</div>
+      <ul>
+        <li><strong>Barra 1 (PV):</strong> <code>pvatuais</code></li>
+        <li><strong>Barra 2 (PE):</strong> <code>character_enfase_atual</code></li>
+        <li><strong>Barra 3 (Sombra):</strong> <code>pontos_de_sombra</code></li>
+      </ul>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

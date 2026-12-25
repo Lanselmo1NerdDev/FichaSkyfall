@@ -8,6 +8,7 @@ import {
   FilePlus2,
   Link2,
   Loader2,
+  Radio,
   RefreshCw,
   Save,
   Shield,
@@ -15,10 +16,11 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
-import type { CampaignRestrictions, ClassId } from '@/types';
+import type { CampaignRestrictions, ClassId, SkyfallSheet } from '@/types';
 import { dataRegistry } from '@/data/registry';
 import {
   deleteCampaign,
+  fetchCloudSheetById,
   getCampaignDetail,
   linkSheetToCampaign,
   regenerateInviteToken,
@@ -26,6 +28,7 @@ import {
   updateCampaign,
   type CampaignDetailData,
 } from '@/services';
+import { Roll20Modal } from '@/components/sheet/Roll20Modal';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 
@@ -48,6 +51,37 @@ export function CampaignDetailPage() {
   const [startingLevelDraft, setStartingLevelDraft] = useState(1);
   const [selectedLocalSheetId, setSelectedLocalSheetId] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [roll20ExportSheet, setRoll20ExportSheet] =
+    useState<SkyfallSheet | null>(null);
+  const [loadingRoll20SheetId, setLoadingRoll20SheetId] = useState<
+    string | null
+  >(null);
+
+  const handleOpenRoll20ForCampaignSheet = async (sheetId: string) => {
+    setLoadingRoll20SheetId(sheetId);
+    setError(null);
+    try {
+      const local = listSheets().find((item) => item.id === sheetId);
+      if (local) {
+        setRoll20ExportSheet(local);
+        return;
+      }
+      const remote = await fetchCloudSheetById(sheetId);
+      if (remote?.sheet) {
+        setRoll20ExportSheet(remote.sheet);
+      } else {
+        setError('Não foi possível carregar os dados completos da ficha para exportar ao Roll20.');
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao carregar ficha para o Roll20.'
+      );
+    } finally {
+      setLoadingRoll20SheetId(null);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -342,46 +376,65 @@ export function CampaignDetailPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {sheets.map((s) => (
-                <Link
+                <div
                   key={s.id}
-                  to={`/ficha/${s.id}`}
-                  className="rounded-xl border border-border bg-surface hover:border-accent/60 p-4 space-y-2.5 transition block"
+                  className="rounded-xl border border-border bg-surface hover:border-accent/60 p-4 space-y-2.5 transition flex flex-col justify-between"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="font-display font-bold text-base text-foreground truncate">
-                        {s.name}
-                      </h3>
-                      {s.playerName && (
-                        <p className="text-[11px] text-muted">
-                          Jogador: {s.playerName}
-                        </p>
-                      )}
+                  <Link to={`/ficha/${s.id}`} className="space-y-2.5 block">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-display font-bold text-base text-foreground truncate">
+                          {s.name}
+                        </h3>
+                        {s.playerName && (
+                          <p className="text-[11px] text-muted">
+                            Jogador: {s.playerName}
+                          </p>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-xs font-bold px-2 py-0.5 rounded bg-primary/20 text-accent border border-primary/40">
+                        Nv. {s.level}
+                      </span>
                     </div>
-                    <span className="shrink-0 text-xs font-bold px-2 py-0.5 rounded bg-primary/20 text-accent border border-primary/40">
-                      Nv. {s.level}
-                    </span>
+                    <p className="text-xs text-foreground/90">
+                      {s.classLabel}
+                      {s.pathLabel ? ` · ${s.pathLabel}` : ''}
+                    </p>
+                    <p className="text-xs text-muted">{s.legacyName}</p>
+                  </Link>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-border text-xs text-muted">
+                    <div className="flex items-center gap-4">
+                      <span>
+                        PV{' '}
+                        <strong className="text-foreground">
+                          {s.hpCurrent}/{s.hpMax}
+                        </strong>
+                      </span>
+                      <span>
+                        PE{' '}
+                        <strong className="text-foreground">
+                          {s.epCurrent}/{s.epMax}
+                        </strong>
+                      </span>
+                    </div>
+                    {isMaster && (
+                      <button
+                        type="button"
+                        disabled={loadingRoll20SheetId === s.id}
+                        onClick={() => void handleOpenRoll20ForCampaignSheet(s.id)}
+                        title="Exportar esta ficha diretamente para o Roll20"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface-elevated hover:border-accent text-[11px] font-semibold text-foreground cursor-pointer disabled:opacity-50"
+                      >
+                        {loadingRoll20SheetId === s.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin text-accent" />
+                        ) : (
+                          <Radio className="w-3 h-3 text-accent" />
+                        )}
+                        Roll20
+                      </button>
+                    )}
                   </div>
-                  <p className="text-xs text-foreground/90">
-                    {s.classLabel}
-                    {s.pathLabel ? ` · ${s.pathLabel}` : ''}
-                  </p>
-                  <p className="text-xs text-muted">{s.legacyName}</p>
-                  <div className="flex items-center gap-4 pt-2 border-t border-border text-xs text-muted">
-                    <span>
-                      PV{' '}
-                      <strong className="text-foreground">
-                        {s.hpCurrent}/{s.hpMax}
-                      </strong>
-                    </span>
-                    <span>
-                      PE{' '}
-                      <strong className="text-foreground">
-                        {s.epCurrent}/{s.epMax}
-                      </strong>
-                    </span>
-                  </div>
-                </Link>
+                </div>
               ))}
             </div>
           )}
@@ -642,6 +695,14 @@ export function CampaignDetailPage() {
             );
           })}
         </div>
+      )}
+
+      {roll20ExportSheet && (
+        <Roll20Modal
+          sheet={roll20ExportSheet}
+          initialTab="export"
+          onClose={() => setRoll20ExportSheet(null)}
+        />
       )}
     </div>
   );
