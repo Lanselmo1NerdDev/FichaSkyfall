@@ -48,9 +48,9 @@ function VitalEmblem({
             </linearGradient>
           ) : (
             <linearGradient id={gradId} x1="8" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#8f367d" />
-              <stop offset="55%" stopColor="#5d2050" />
-              <stop offset="100%" stopColor="#34102c" />
+              <stop offset="0%" style={{ stopColor: 'var(--color-primary)' }} />
+              <stop offset="58%" style={{ stopColor: 'var(--color-plum-box)' }} />
+              <stop offset="100%" style={{ stopColor: 'var(--color-plum-box-deep)' }} />
             </linearGradient>
           )}
         </defs>

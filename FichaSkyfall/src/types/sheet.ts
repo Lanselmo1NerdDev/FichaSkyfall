@@ -374,6 +374,7 @@ export interface SkyfallSheet {
   pronouns?: string;
   playerName?: string;
   status: 'draft' | 'complete';
+  colorScheme?: string;
   motivation?: string;
   appearance?: string;
   presentationPhrase?: string;
