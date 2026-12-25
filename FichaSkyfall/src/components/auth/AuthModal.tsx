@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { SkyfallLogoMark } from '@/components/ui/SkyfallOrnaments';
 import { useSheetsStore } from '@/store/useSheetsStore';
 
 interface AuthModalProps {
@@ -353,8 +354,8 @@ VITE_SUPABASE_ANON_KEY=sua-chave-anon`}
         ) : (
           <div className="px-6 pt-6 pb-5 sm:px-7">
             <div className="pr-7">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-muted mb-1.5">
-                <Cloud className="w-3.5 h-3.5 text-accent" />
+              <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-muted mb-1.5">
+                <SkyfallLogoMark className="w-7 h-4" />
                 <span>FichaSkyfall</span>
               </div>
               <h2

@@ -17,8 +17,8 @@ import { DiceTray } from '@/components/dice/DiceTray';
 import { AuthModal } from '@/components/auth/AuthModal';
 import {
   DiamondDivider,
-  ShatteredBadge,
   SkyfallDisplayText,
+  SkyfallLogoMark,
   SkyfallPageFooter,
   SkyfallPageSideOrnaments,
 } from '@/components/ui/SkyfallOrnaments';
@@ -60,9 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur border-b border-border shadow-xs">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-            <ShatteredBadge className="w-10 h-11 text-base transition-transform group-hover:scale-105">
-              S
-            </ShatteredBadge>
+            <SkyfallLogoMark className="w-14 h-8 transition-transform group-hover:scale-105 drop-shadow-xs" />
             <div>
               <SkyfallDisplayText
                 text="FichaSkyfall"
