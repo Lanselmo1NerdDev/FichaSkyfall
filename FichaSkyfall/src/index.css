@@ -152,15 +152,23 @@ h3,
     0 10px 26px -14px rgba(0, 0, 0, 0.55);
 }
 
-/* Caixa de destaque em ameixa inspirada no bloco "PRONOMES" do Livro Básico */
+/* Caixa de destaque temática inspirada no bloco "PRONOMES" do Livro Básico */
 .skyfall-callout {
   position: relative;
   background-color: var(--color-plum-box);
   color: var(--color-plum-box-foreground);
   background-image:
-    radial-gradient(circle at 20% 10%, rgba(235, 204, 228, 0.2) 0%, transparent 42%),
-    linear-gradient(160deg, rgba(116, 44, 100, 0.25) 0%, rgba(36, 11, 30, 0.45) 100%);
-  box-shadow: 0 12px 30px -14px rgba(42, 12, 35, 0.55);
+    radial-gradient(
+      circle at 20% 10%,
+      color-mix(in srgb, var(--color-plum-ribbon) 24%, transparent) 0%,
+      transparent 44%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--color-primary) 26%, transparent) 0%,
+      color-mix(in srgb, var(--color-plum-box-deep) 55%, transparent) 100%
+    );
+  box-shadow: 0 12px 30px -14px color-mix(in srgb, var(--color-plum-box-deep) 70%, transparent);
 }
 
 /* Variante carmesim editorial para Maldições */
@@ -174,26 +182,36 @@ h3,
   box-shadow: 0 12px 30px -14px rgba(72, 12, 28, 0.58);
 }
 
-/* Padrão de borda de losangos em cadeia (◇◇◇) */
+/* Padrão de borda de losangos em cadeia (◇◇◇) usando mask para adaptar a qualquer paleta */
 .skyfall-diamond-rule {
   height: 9px;
   width: 100%;
-  background-repeat: repeat-x;
-  background-position: left center;
-  background-size: 11px 9px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23591f4c' stroke-opacity='0.78' stroke-width='1'/%3E%3C/svg%3E");
+  background-color: color-mix(in srgb, var(--color-primary) 78%, transparent);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+  -webkit-mask-position: left center;
+  mask-position: left center;
+  -webkit-mask-size: 11px 9px;
+  mask-size: 11px 9px;
 }
 
 .dark .skyfall-diamond-rule {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23e1bed8' stroke-opacity='0.72' stroke-width='1'/%3E%3C/svg%3E");
+  background-color: color-mix(in srgb, var(--color-accent) 74%, transparent);
 }
 
 .skyfall-diamond-rule-light {
   height: 9px;
-  background-repeat: repeat-x;
-  background-position: left center;
-  background-size: 11px 9px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23e3d6e0' stroke-opacity='0.82' stroke-width='1'/%3E%3C/svg%3E");
+  background-color: color-mix(in srgb, var(--color-plum-ribbon) 85%, transparent);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='9' viewBox='0 0 11 9'%3E%3Cpolygon points='5.5,1 10,4.5 5.5,8 1,4.5' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+  -webkit-mask-position: left center;
+  mask-position: left center;
+  -webkit-mask-size: 11px 9px;
+  mask-size: 11px 9px;
 }
 
 /* Lista com marcadores triangulares vazados (▷) como na caixa PRONOMES */
@@ -281,8 +299,16 @@ h3,
 .skyfall-vital-card-ep {
   border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
   background-image:
-    radial-gradient(ellipse 68% 72% at 6% 18%, rgba(115, 41, 98, 0.11) 0%, transparent 65%),
-    linear-gradient(145deg, rgba(227, 214, 224, 0.28) 0%, transparent 55%);
+    radial-gradient(
+      ellipse 68% 72% at 6% 18%,
+      color-mix(in srgb, var(--color-primary) 13%, transparent) 0%,
+      transparent 65%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--color-plum-ribbon) 30%, transparent) 0%,
+      transparent 55%
+    );
 }
 
 .dark .skyfall-vital-card {
@@ -301,8 +327,16 @@ h3,
 .dark .skyfall-vital-card-ep {
   border-color: color-mix(in srgb, var(--color-accent) 34%, var(--color-border));
   background-image:
-    radial-gradient(ellipse 68% 72% at 6% 18%, rgba(148, 60, 128, 0.24) 0%, transparent 65%),
-    linear-gradient(145deg, rgba(68, 24, 58, 0.42) 0%, transparent 60%);
+    radial-gradient(
+      ellipse 68% 72% at 6% 18%,
+      color-mix(in srgb, var(--color-primary) 26%, transparent) 0%,
+      transparent 65%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--color-plum-box) 46%, transparent) 0%,
+      transparent 60%
+    );
 }
 
 /* Moldura oblíqua da barra de recurso (inspirada em recortes angulares + estilhaços de Skyfall) */
@@ -353,16 +387,20 @@ h3,
 }
 
 .skyfall-gauge-track-ep {
-  background-color: #240c1f;
+  background-color: var(--color-plum-box-deep);
   background-image:
     repeating-linear-gradient(
       -55deg,
-      rgba(227, 214, 224, 0.06) 0px,
-      rgba(227, 214, 224, 0.06) 4px,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 4px,
       transparent 4px,
       transparent 10px
     ),
-    linear-gradient(180deg, rgba(14, 4, 14, 0.48) 0%, rgba(68, 24, 58, 0.28) 100%);
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.42) 0%,
+      color-mix(in srgb, var(--color-plum-box) 30%, transparent) 100%
+    );
 }
 
 /* Preenchimento ativo de PV (Carmesim de Opath) */
@@ -378,11 +416,16 @@ h3,
     linear-gradient(90deg, #5a0b1a 0%, #8f1428 55%, #b42336 100%);
 }
 
-/* Preenchimento ativo de PE (Ameixa Estelar) */
+/* Preenchimento ativo de PE (adaptativo à paleta escolhida na ficha) */
 .skyfall-gauge-fill-ep {
   background-image:
-    linear-gradient(180deg, rgba(244, 222, 240, 0.22) 0%, transparent 42%, rgba(22, 6, 20, 0.3) 100%),
-    linear-gradient(90deg, #3c1333 0%, #5e2051 55%, #823171 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, transparent 42%, rgba(0, 0, 0, 0.28) 100%),
+    linear-gradient(
+      90deg,
+      var(--color-plum-box) 0%,
+      var(--color-primary) 58%,
+      color-mix(in srgb, var(--color-primary) 72%, var(--color-accent)) 100%
+    );
 }
 
 /* Etiqueta angular superior acoplada à barra (estilo selo inclinado) */
@@ -393,4 +436,384 @@ h3,
 /* Botão angular de ajuste rápido */
 .skyfall-vital-btn {
   clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+/* ============================================================================
+ * Esquemas de Cores por Ficha (Isolados em .skyfall-sheet-scope)
+ * Cada paleta possui variação Claro + Escuro (.dark) sem afetar o sistema todo.
+ * ============================================================================ */
+
+.skyfall-sheet-scope.skyfall-sheet-themed {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  background-image:
+    radial-gradient(
+      ellipse 70% 42% at 12% 4%,
+      color-mix(in srgb, var(--color-primary) 10%, transparent) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 45% at 90% 92%,
+      color-mix(in srgb, var(--color-accent) 9%, transparent) 0%,
+      transparent 62%
+    );
+}
+
+.dark .skyfall-sheet-scope.skyfall-sheet-themed {
+  background-image:
+    radial-gradient(
+      ellipse 70% 42% at 12% 4%,
+      color-mix(in srgb, var(--color-primary) 22%, transparent) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 45% at 90% 92%,
+      color-mix(in srgb, var(--color-accent) 14%, transparent) 0%,
+      transparent 62%
+    );
+}
+
+/* 2. Índigo do Livro (Cap. 2 — Pergaminho & Azul Noturno) */
+.skyfall-sheet-scope[data-sheet-palette="book-indigo"] {
+  --color-primary: #1e224a;
+  --color-primary-foreground: #f8f9fc;
+  --color-accent: #2e3570;
+  --color-accent-foreground: #f8f9fc;
+  --color-background: #f1efe9;
+  --color-surface: #faf9f5;
+  --color-surface-elevated: #e7e7ee;
+  --color-border: #c4c6d6;
+  --color-foreground: #181a2c;
+  --color-muted: #505570;
+  --color-link: #2a316b;
+  --color-plum-box: #181c3e;
+  --color-plum-box-deep: #10132d;
+  --color-plum-box-foreground: #f4f5fa;
+  --color-plum-box-muted: #c6cae0;
+  --color-plum-ribbon: #c7c5d9;
+  --color-plum-ribbon-foreground: #1a1e44;
+  --color-ornament: #9da1bd;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="book-indigo"] {
+  --color-primary: #354185;
+  --color-primary-foreground: #f6f8ff;
+  --color-accent: #c5cbe8;
+  --color-accent-foreground: #11152c;
+  --color-background: #0e1124;
+  --color-surface: #171c36;
+  --color-surface-elevated: #22294d;
+  --color-border: #3a4370;
+  --color-foreground: #eef0fa;
+  --color-muted: #a6aecf;
+  --color-link: #c5cbe8;
+  --color-plum-box: #141936;
+  --color-plum-box-deep: #0b0e21;
+  --color-plum-box-foreground: #f2f4fb;
+  --color-plum-box-muted: #bfc6e3;
+  --color-plum-ribbon: #d4d8ee;
+  --color-plum-ribbon-foreground: #1a204a;
+  --color-ornament: #566094;
+}
+
+/* 3. Carmesim de Opath (Cap. 6 — Pergaminho & Vinho Real) */
+.skyfall-sheet-scope[data-sheet-palette="book-crimson"] {
+  --color-primary: #6d0b0e;
+  --color-primary-foreground: #fdf7f7;
+  --color-accent: #8c161b;
+  --color-accent-foreground: #fdf7f7;
+  --color-background: #f1ece6;
+  --color-surface: #faf7f3;
+  --color-surface-elevated: #ede2e0;
+  --color-border: #d4bfc2;
+  --color-foreground: #281517;
+  --color-muted: #6c4c50;
+  --color-link: #7d1115;
+  --color-plum-box: #58080b;
+  --color-plum-box-deep: #3d0407;
+  --color-plum-box-foreground: #fcf4f4;
+  --color-plum-box-muted: #e5c8cb;
+  --color-plum-ribbon: #dec4c7;
+  --color-plum-ribbon-foreground: #5f090c;
+  --color-ornament: #bfa0a4;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="book-crimson"] {
+  --color-primary: #991b22;
+  --color-primary-foreground: #fff6f7;
+  --color-accent: #f0c2c5;
+  --color-accent-foreground: #2b090c;
+  --color-background: #1a090b;
+  --color-surface: #270f12;
+  --color-surface-elevated: #38171c;
+  --color-border: #612930;
+  --color-foreground: #faf0f1;
+  --color-muted: #cca4a8;
+  --color-link: #f0c2c5;
+  --color-plum-box: #330b0f;
+  --color-plum-box-deep: #210508;
+  --color-plum-box-foreground: #fdf3f4;
+  --color-plum-box-muted: #e3c2c6;
+  --color-plum-ribbon: #edd1d4;
+  --color-plum-ribbon-foreground: #5c0a0f;
+  --color-ornament: #853d46;
+}
+
+/* 4. Obsidiana & Ouro (Logo Oficial — Preto Grafite & Ouro Antigo) */
+.skyfall-sheet-scope[data-sheet-palette="obsidian-gold"] {
+  --color-primary: #1f2229;
+  --color-primary-foreground: #f5e7c6;
+  --color-accent: #8a6520;
+  --color-accent-foreground: #fffbf2;
+  --color-background: #f4f0e6;
+  --color-surface: #fbf9f3;
+  --color-surface-elevated: #eae3d2;
+  --color-border: #d1c8b7;
+  --color-foreground: #1a1c21;
+  --color-muted: #5c574b;
+  --color-link: #7d5a1a;
+  --color-plum-box: #16181e;
+  --color-plum-box-deep: #0d0f13;
+  --color-plum-box-foreground: #f7f2e6;
+  --color-plum-box-muted: #d6cbb2;
+  --color-plum-ribbon: #efe0ba;
+  --color-plum-ribbon-foreground: #1b1e24;
+  --color-ornament: #b5a687;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="obsidian-gold"] {
+  --color-primary: #d6b067;
+  --color-primary-foreground: #14161b;
+  --color-accent: #e8c780;
+  --color-accent-foreground: #14161b;
+  --color-background: #101216;
+  --color-surface: #191c22;
+  --color-surface-elevated: #242830;
+  --color-border: #4d422d;
+  --color-foreground: #f4efe4;
+  --color-muted: #b8ae99;
+  --color-link: #e8c780;
+  --color-plum-box: #12151b;
+  --color-plum-box-deep: #090b0f;
+  --color-plum-box-foreground: #f7f1e3;
+  --color-plum-box-muted: #d8ccb1;
+  --color-plum-ribbon: #f0dfb8;
+  --color-plum-ribbon-foreground: #15171c;
+  --color-ornament: #786643;
+}
+
+/* 5. Geada & Aço (Livro de Aventuras — Névoa Prata, Azul-Aço & Latão "04") */
+.skyfall-sheet-scope[data-sheet-palette="frost-steel"] {
+  --color-primary: #1f3044;
+  --color-primary-foreground: #f2f6fa;
+  --color-accent: #304c6b;
+  --color-accent-foreground: #f2f6fa;
+  --color-background: #e3e7eb;
+  --color-surface: #f3f6f8;
+  --color-surface-elevated: #d8e0e7;
+  --color-border: #b6c2cd;
+  --color-foreground: #131c26;
+  --color-muted: #4c5c6d;
+  --color-link: #294563;
+  --color-plum-box: #182638;
+  --color-plum-box-deep: #101a27;
+  --color-plum-box-foreground: #eef3f8;
+  --color-plum-box-muted: #c2d0de;
+  --color-plum-ribbon: #d4dee8;
+  --color-plum-ribbon-foreground: #1a2a3d;
+  --color-ornament: #8d9eae;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="frost-steel"] {
+  --color-primary: #2d4a6b;
+  --color-primary-foreground: #f3f7fb;
+  --color-accent: #e2c675;
+  --color-accent-foreground: #14202e;
+  --color-background: #0f1722;
+  --color-surface: #172332;
+  --color-surface-elevated: #213145;
+  --color-border: #3b5068;
+  --color-foreground: #edf2f7;
+  --color-muted: #9eb0c4;
+  --color-link: #e2c675;
+  --color-plum-box: #142130;
+  --color-plum-box-deep: #0b131d;
+  --color-plum-box-foreground: #eef3f8;
+  --color-plum-box-muted: #bdd0e2;
+  --color-plum-ribbon: #cbd6e2;
+  --color-plum-ribbon-foreground: #152233;
+  --color-ornament: #556f8c;
+}
+
+/* 6. Cristal Glacial (Logo de Gelo — Neve & Ciano Congelado) */
+.skyfall-sheet-scope[data-sheet-palette="glacial-crystal"] {
+  --color-primary: #0a5684;
+  --color-primary-foreground: #f5fbff;
+  --color-accent: #0f74ac;
+  --color-accent-foreground: #f5fbff;
+  --color-background: #ebf4fa;
+  --color-surface: #f7fbfe;
+  --color-surface-elevated: #d8eaf6;
+  --color-border: #b3d2e8;
+  --color-foreground: #0d2233;
+  --color-muted: #3d627d;
+  --color-link: #0b6396;
+  --color-plum-box: #073e61;
+  --color-plum-box-deep: #042942;
+  --color-plum-box-foreground: #f0f8ff;
+  --color-plum-box-muted: #c2e2f7;
+  --color-plum-ribbon: #cde8fa;
+  --color-plum-ribbon-foreground: #063b5c;
+  --color-ornament: #82b5d9;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="glacial-crystal"] {
+  --color-primary: #1577b0;
+  --color-primary-foreground: #f4fbff;
+  --color-accent: #8ad6ff;
+  --color-accent-foreground: #071d2e;
+  --color-background: #071724;
+  --color-surface: #0d2234;
+  --color-surface-elevated: #133049;
+  --color-border: #235275;
+  --color-foreground: #edf7ff;
+  --color-muted: #93bcd9;
+  --color-link: #8ad6ff;
+  --color-plum-box: #09263d;
+  --color-plum-box-deep: #051828;
+  --color-plum-box-foreground: #eff8ff;
+  --color-plum-box-muted: #b6dcf5;
+  --color-plum-ribbon: #d0ecff;
+  --color-plum-ribbon-foreground: #063654;
+  --color-ornament: #3978a6;
+}
+
+/* 7. Códice Esmeralda (Códice de Aventuras Vol. 1 — Petróleo & Jade) */
+.skyfall-sheet-scope[data-sheet-palette="emerald-codex"] {
+  --color-primary: #08494a;
+  --color-primary-foreground: #eef6f2;
+  --color-accent: #0d6866;
+  --color-accent-foreground: #eef6f2;
+  --color-background: #efece5;
+  --color-surface: #f8f7f3;
+  --color-surface-elevated: #e0eae7;
+  --color-border: #bccecb;
+  --color-foreground: #122424;
+  --color-muted: #466361;
+  --color-link: #095958;
+  --color-plum-box: #063839;
+  --color-plum-box-deep: #032526;
+  --color-plum-box-foreground: #edf5f1;
+  --color-plum-box-muted: #bddad6;
+  --color-plum-ribbon: #cbe0dc;
+  --color-plum-ribbon-foreground: #074142;
+  --color-ornament: #88ada8;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="emerald-codex"] {
+  --color-primary: #0f6b6c;
+  --color-primary-foreground: #effaf7;
+  --color-accent: #8ae5d6;
+  --color-accent-foreground: #062122;
+  --color-background: #071718;
+  --color-surface: #0d2426;
+  --color-surface-elevated: #133436;
+  --color-border: #225557;
+  --color-foreground: #ebf5f3;
+  --color-muted: #93beb9;
+  --color-link: #8ae5d6;
+  --color-plum-box: #08292b;
+  --color-plum-box-deep: #04191a;
+  --color-plum-box-foreground: #eef8f6;
+  --color-plum-box-muted: #b8ded8;
+  --color-plum-ribbon: #cfe8e4;
+  --color-plum-ribbon-foreground: #063c3d;
+  --color-ornament: #347779;
+}
+
+/* 8. Grimório de Couro (Logos Marrons — Couro Café & Cobre Gravado) */
+.skyfall-sheet-scope[data-sheet-palette="leather-grimoire"] {
+  --color-primary: #744716;
+  --color-primary-foreground: #fbf7f0;
+  --color-accent: #8c551a;
+  --color-accent-foreground: #fbf7f0;
+  --color-background: #f1e9dc;
+  --color-surface: #faf5ec;
+  --color-surface-elevated: #e7dac6;
+  --color-border: #cdbaa0;
+  --color-foreground: #26190f;
+  --color-muted: #69503b;
+  --color-link: #7d4c17;
+  --color-plum-box: #3b2314;
+  --color-plum-box-deep: #26150b;
+  --color-plum-box-foreground: #faf2e8;
+  --color-plum-box-muted: #dec8ae;
+  --color-plum-ribbon: #e8d6bc;
+  --color-plum-ribbon-foreground: #4a2b12;
+  --color-ornament: #b89f80;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="leather-grimoire"] {
+  --color-primary: #8e5a22;
+  --color-primary-foreground: #fdf6ec;
+  --color-accent: #dda054;
+  --color-accent-foreground: #1c1209;
+  --color-background: #17100b;
+  --color-surface: #241810;
+  --color-surface-elevated: #322217;
+  --color-border: #593e29;
+  --color-foreground: #f6ede2;
+  --color-muted: #c2aa92;
+  --color-link: #dda054;
+  --color-plum-box: #2b1a0f;
+  --color-plum-box-deep: #1a0f08;
+  --color-plum-box-foreground: #faf1e6;
+  --color-plum-box-muted: #dcc3a8;
+  --color-plum-ribbon: #eddac0;
+  --color-plum-ribbon-foreground: #472810;
+  --color-ornament: #825d3f;
+}
+
+/* 9. A Queda — Crepúsculo de Opath (Capa Playtest 0.92 — Roxo Abissal & Brasa Solar) */
+.skyfall-sheet-scope[data-sheet-palette="skyfall-sunset"] {
+  --color-primary: #b82d1f;
+  --color-primary-foreground: #fff7f3;
+  --color-accent: #c94218;
+  --color-accent-foreground: #fff7f3;
+  --color-background: #f5eae2;
+  --color-surface: #fdf8f4;
+  --color-surface-elevated: #eedcd2;
+  --color-border: #d7b8b6;
+  --color-foreground: #261328;
+  --color-muted: #69495e;
+  --color-link: #b8331c;
+  --color-plum-box: #27113f;
+  --color-plum-box-deep: #19092b;
+  --color-plum-box-foreground: #fff4ee;
+  --color-plum-box-muted: #e5c6dc;
+  --color-plum-ribbon: #f9d5c3;
+  --color-plum-ribbon-foreground: #4a1432;
+  --color-ornament: #bf96a4;
+}
+
+.dark .skyfall-sheet-scope[data-sheet-palette="skyfall-sunset"] {
+  --color-primary: #c83428;
+  --color-primary-foreground: #fff6f2;
+  --color-accent: #ff824f;
+  --color-accent-foreground: #1e0b29;
+  --color-background: #140a22;
+  --color-surface: #1e0f33;
+  --color-surface-elevated: #2b1647;
+  --color-border: #5a2b5e;
+  --color-foreground: #fcf3ee;
+  --color-muted: #c8a8c4;
+  --color-link: #ff824f;
+  --color-plum-box: #24103d;
+  --color-plum-box-deep: #150826;
+  --color-plum-box-foreground: #fff4ee;
+  --color-plum-box-muted: #e3c2db;
+  --color-plum-ribbon: #fcd9c8;
+  --color-plum-ribbon-foreground: #471230;
+  --color-ornament: #8a4278;
 }

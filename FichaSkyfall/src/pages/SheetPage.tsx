@@ -10,6 +10,7 @@ import {
   Edit3,
   FileDown,
   Loader2,
+  Palette,
   Radio,
   Settings,
   Sparkles,
@@ -23,9 +24,12 @@ import {
   dataRegistry,
   deactivateEffectOnSheet,
   deactivateEffectsByIdsOnSheet,
+  getSheetColorScheme,
+  isValidSheetColorScheme,
   resolveActivationOptions,
   type CatalogActiveEffectSpec,
   type ResolvedActivationOption,
+  type SheetColorSchemeId,
 } from '@/data';
 import {
   fetchCloudSheetById,
@@ -52,6 +56,7 @@ import { RestModal } from '@/components/sheet/RestModal';
 import { EditOverridesDrawer } from '@/components/sheet/EditOverridesDrawer';
 import { PdfExportModal } from '@/components/sheet/PdfExportModal';
 import { Roll20Modal } from '@/components/sheet/Roll20Modal';
+import { SheetColorSchemeModal } from '@/components/sheet/SheetColorSchemeModal';
 import { LevelUpModal } from '@/components/level-up/LevelUpModal';
 import {
   DiamondDivider,
@@ -77,6 +82,9 @@ export function SheetPage() {
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showRoll20, setShowRoll20] = useState(false);
+  const [showColorScheme, setShowColorScheme] = useState(false);
+  const [optimisticColorScheme, setOptimisticColorScheme] =
+    useState<SheetColorSchemeId | null>(null);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const effectToastTimerRef = useRef<number | null>(null);
@@ -533,9 +541,35 @@ export function SheetPage() {
   };
 
   const displayError = actionError ?? engineError;
+  const persistedColorScheme: SheetColorSchemeId = isValidSheetColorScheme(
+    sheet.colorScheme
+  )
+    ? sheet.colorScheme
+    : 'default';
+  const activeColorScheme: SheetColorSchemeId =
+    optimisticColorScheme ?? persistedColorScheme;
+  const activeColorSchemeMeta = getSheetColorScheme(activeColorScheme);
+
+  const handleSelectColorScheme = (nextScheme: SheetColorSchemeId) => {
+    setOptimisticColorScheme(nextScheme);
+    void handlePersist({
+      ...sheet,
+      colorScheme: nextScheme,
+    }).finally(() => {
+      setOptimisticColorScheme(null);
+    });
+  };
 
   return (
-    <div className="space-y-5 relative">
+    <div
+      data-testid="sheet-color-scope"
+      data-sheet-palette={activeColorScheme}
+      className={`skyfall-sheet-scope space-y-5 relative transition-colors duration-200 ${
+        activeColorScheme !== 'default'
+          ? 'skyfall-sheet-themed rounded-2xl p-3 sm:p-5'
+          : ''
+      }`}
+    >
       {effectToast && (
         <div
           role="status"
@@ -665,6 +699,40 @@ export function SheetPage() {
                   >
                     <Edit3 className="w-4 h-4 text-primary dark:text-accent shrink-0" />
                     <span>Edição Livre</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      setShowColorScheme(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Palette className="w-4 h-4 text-primary dark:text-accent shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block truncate">Cores da Ficha</span>
+                        <span className="block text-[10px] font-normal text-muted truncate">
+                          {activeColorSchemeMeta.name}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 shrink-0">
+                      <span
+                        className="w-3 h-3 rounded-full border border-black/20"
+                        style={{
+                          backgroundColor: activeColorSchemeMeta.lightPreview.primary,
+                        }}
+                      />
+                      <span
+                        className="w-3 h-3 rounded-full border border-black/20"
+                        style={{
+                          backgroundColor: activeColorSchemeMeta.darkPreview.accent,
+                        }}
+                      />
+                    </span>
                   </button>
 
                   {sheet.level > 1 && (
@@ -876,6 +944,14 @@ export function SheetPage() {
           sheet={sheet}
           initialTab={isRemoteMasterView ? 'export' : 'bridge'}
           onClose={() => setShowRoll20(false)}
+        />
+      )}
+      {showColorScheme && (
+        <SheetColorSchemeModal
+          sheetName={sheet.name}
+          currentScheme={activeColorScheme}
+          onSelect={handleSelectColorScheme}
+          onClose={() => setShowColorScheme(false)}
         />
       )}
     </div>
