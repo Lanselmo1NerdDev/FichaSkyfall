@@ -71,6 +71,7 @@ export function SheetPage() {
   const {
     getSheet,
     saveSheet,
+    setSheetColorScheme,
     setActiveSheetId,
     cloudSyncedIds,
     syncSheetToCloud,
@@ -83,8 +84,6 @@ export function SheetPage() {
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showRoll20, setShowRoll20] = useState(false);
   const [showColorScheme, setShowColorScheme] = useState(false);
-  const [optimisticColorScheme, setOptimisticColorScheme] =
-    useState<SheetColorSchemeId | null>(null);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const effectToastTimerRef = useRef<number | null>(null);
@@ -151,6 +150,29 @@ export function SheetPage() {
 
   const sheet = localSheet ?? remoteState?.sheet;
   const isRemoteMasterView = Boolean(!localSheet && remoteState);
+  const activeColorScheme: SheetColorSchemeId = isValidSheetColorScheme(
+    sheet?.colorScheme
+  )
+    ? sheet.colorScheme
+    : 'default';
+  const activeColorSchemeMeta = getSheetColorScheme(activeColorScheme);
+
+  // Aplica a paleta escolhida na página inteira (navbar, fundo, rolador de dados e modais)
+  // enquanto esta ficha estiver aberta, e restaura automaticamente as cores padrão ao sair da ficha.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (activeColorScheme === 'default') {
+      document.documentElement.removeAttribute('data-sheet-palette');
+    } else {
+      document.documentElement.setAttribute(
+        'data-sheet-palette',
+        activeColorScheme
+      );
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-sheet-palette');
+    };
+  }, [activeColorScheme]);
   const isRoll20Connected =
     roll20Enabled &&
     roll20Status.extensionDetected &&
@@ -541,34 +563,37 @@ export function SheetPage() {
   };
 
   const displayError = actionError ?? engineError;
-  const persistedColorScheme: SheetColorSchemeId = isValidSheetColorScheme(
-    sheet.colorScheme
-  )
-    ? sheet.colorScheme
-    : 'default';
-  const activeColorScheme: SheetColorSchemeId =
-    optimisticColorScheme ?? persistedColorScheme;
-  const activeColorSchemeMeta = getSheetColorScheme(activeColorScheme);
 
   const handleSelectColorScheme = (nextScheme: SheetColorSchemeId) => {
-    setOptimisticColorScheme(nextScheme);
-    void handlePersist({
-      ...sheet,
-      colorScheme: nextScheme,
-    }).finally(() => {
-      setOptimisticColorScheme(null);
-    });
+    if (isRemoteMasterView && remoteState) {
+      const updatedSheet: SkyfallSheet = {
+        ...remoteState.sheet,
+        colorScheme: nextScheme,
+        updatedAt: new Date().toISOString(),
+      };
+      setRemoteState({ ...remoteState, sheet: updatedSheet });
+      void upsertCloudSheet(updatedSheet, {
+        preserveOwnerId: remoteState.ownerId,
+      }).catch(() => {});
+      return;
+    }
+
+    const updated = setSheetColorScheme(sheet.id, nextScheme);
+    if (
+      updated &&
+      user &&
+      isSupabaseConfigured() &&
+      (updated.campaignId || cloudSyncedIds[updated.id])
+    ) {
+      void syncSheetToCloud(updated.id).catch(() => {});
+    }
   };
 
   return (
     <div
       data-testid="sheet-color-scope"
       data-sheet-palette={activeColorScheme}
-      className={`skyfall-sheet-scope space-y-5 relative transition-colors duration-200 ${
-        activeColorScheme !== 'default'
-          ? 'skyfall-sheet-themed rounded-2xl p-3 sm:p-5'
-          : ''
-      }`}
+      className="space-y-5 relative"
     >
       {effectToast && (
         <div
