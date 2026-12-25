@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   Edit3,
   FileDown,
   Loader2,
+  Radio,
   Sparkles,
   Undo2,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import {
   clearAllActiveEffects,
   dataRegistry,
   deactivateEffectOnSheet,
+  deactivateEffectsByIdsOnSheet,
   resolveActivationOptions,
   type CatalogActiveEffectSpec,
   type ResolvedActivationOption,
@@ -30,7 +32,14 @@ import {
   rulesApi,
   upsertCloudSheet,
 } from '@/services';
+import {
+  sendAbilityCardToRoll20,
+  sendSpellCardToRoll20,
+  subscribeToRoll20Vitals,
+  syncSheetVitalsToRoll20,
+} from '@/roll20';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useRoll20Store } from '@/store/useRoll20Store';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import { AttributesProtectionsGrid } from '@/components/sheet/AttributesProtectionsGrid';
 import { VitalsAndTrackers } from '@/components/sheet/VitalsAndTrackers';
@@ -40,6 +49,7 @@ import { ActivationOptionsModal } from '@/components/sheet/ActivationOptionsModa
 import { RestModal } from '@/components/sheet/RestModal';
 import { EditOverridesDrawer } from '@/components/sheet/EditOverridesDrawer';
 import { PdfExportModal } from '@/components/sheet/PdfExportModal';
+import { Roll20Modal } from '@/components/sheet/Roll20Modal';
 import { LevelUpModal } from '@/components/level-up/LevelUpModal';
 import {
   DiamondDivider,
@@ -64,6 +74,18 @@ export function SheetPage() {
   const [showEdit, setShowEdit] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
+  const [showRoll20, setShowRoll20] = useState(false);
+  const {
+    enabled: roll20Enabled,
+    whisper: roll20Whisper,
+    vitalsSettings: roll20VitalsSettings,
+    linkedCharacters: roll20LinkedChars,
+    bridgeStatus: roll20Status,
+    initBridge: initRoll20Bridge,
+    markVitalsSynced,
+  } = useRoll20Store();
+  const suppressRoll20SyncUntilRef = useRef(0);
+  const lastVitalsSignatureRef = useRef<string>('');
   const [activeEffectsModalTab, setActiveEffectsModalTab] = useState<
     'active' | 'add' | 'custom' | null
   >(null);
@@ -115,6 +137,125 @@ export function SheetPage() {
 
   const sheet = localSheet ?? remoteState?.sheet;
   const isRemoteMasterView = Boolean(!localSheet && remoteState);
+  const isRoll20Connected =
+    roll20Enabled &&
+    roll20Status.extensionDetected &&
+    roll20Status.roll20Tabs.length > 0;
+
+  useEffect(() => {
+    initRoll20Bridge();
+  }, [initRoll20Bridge]);
+
+  // Sincronização automática das 3 Barras (PV+Temp, PE+Temp, Sombra) FichaSkyfall -> Roll20
+  useEffect(() => {
+    if (!sheet || !isRoll20Connected) return;
+    const anyVitalEnabled =
+      roll20VitalsSettings.syncHp ||
+      roll20VitalsSettings.syncTempHp ||
+      roll20VitalsSettings.syncEp ||
+      roll20VitalsSettings.syncTempEp ||
+      roll20VitalsSettings.syncShadow;
+    if (!anyVitalEnabled) return;
+
+    const signature = [
+      sheet.id,
+      sheet.session.currentHp,
+      sheet.computed.maxHp,
+      sheet.session.tempHp,
+      sheet.session.currentEp,
+      sheet.computed.maxEp,
+      sheet.session.tempEp,
+      sheet.session.shadowPointsSpent,
+    ].join(':');
+
+    if (signature === lastVitalsSignatureRef.current) return;
+    if (Date.now() < suppressRoll20SyncUntilRef.current) {
+      lastVitalsSignatureRef.current = signature;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      lastVitalsSignatureRef.current = signature;
+      syncSheetVitalsToRoll20(sheet, {
+        roll20CharId: roll20LinkedChars[sheet.id]?.roll20CharId,
+        vitalsSettings: roll20VitalsSettings,
+        targetTabId: roll20Status.activeTabId,
+      });
+      markVitalsSynced();
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    sheet,
+    isRoll20Connected,
+    roll20VitalsSettings,
+    roll20LinkedChars,
+    roll20Status.activeTabId,
+    markVitalsSynced,
+  ]);
+
+  // Sincronização bidirecional opcional (Roll20 -> FichaSkyfall) com proteção anti-loop
+  useEffect(() => {
+    if (!sheet || !isRoll20Connected || !roll20VitalsSettings.bidirectional) {
+      return;
+    }
+    const linked = roll20LinkedChars[sheet.id];
+    const targetName = sheet.name.trim().toLowerCase();
+
+    return subscribeToRoll20Vitals((evt) => {
+      const idMatches = linked && evt.roll20CharId === linked.roll20CharId;
+      const nameMatches = evt.characterName.trim().toLowerCase() === targetName;
+      if (!idMatches && !nameMatches) return;
+
+      const patch: Partial<SkyfallSheet['session']> = {};
+      if (
+        typeof evt.vitals.currentHp === 'number' &&
+        evt.vitals.currentHp !== sheet.session.currentHp
+      ) {
+        patch.currentHp = Math.max(0, evt.vitals.currentHp);
+      }
+      if (
+        typeof evt.vitals.tempHp === 'number' &&
+        evt.vitals.tempHp !== sheet.session.tempHp
+      ) {
+        patch.tempHp = Math.max(0, evt.vitals.tempHp);
+      }
+      if (
+        typeof evt.vitals.currentEp === 'number' &&
+        evt.vitals.currentEp !== sheet.session.currentEp
+      ) {
+        patch.currentEp = Math.max(0, evt.vitals.currentEp);
+      }
+      if (
+        typeof evt.vitals.tempEp === 'number' &&
+        evt.vitals.tempEp !== sheet.session.tempEp
+      ) {
+        patch.tempEp = Math.max(0, evt.vitals.tempEp);
+      }
+      if (
+        typeof evt.vitals.shadowPointsSpent === 'number' &&
+        evt.vitals.shadowPointsSpent !== sheet.session.shadowPointsSpent
+      ) {
+        patch.shadowPointsSpent = Math.max(
+          0,
+          Math.min(5, evt.vitals.shadowPointsSpent)
+        );
+      }
+
+      if (Object.keys(patch).length === 0) return;
+      suppressRoll20SyncUntilRef.current = Date.now() + 900;
+      void handlePersist({
+        ...sheet,
+        session: { ...sheet.session, ...patch },
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    sheet,
+    isRoll20Connected,
+    roll20VitalsSettings.bidirectional,
+    roll20LinkedChars,
+  ]);
 
   if (loadingRemote) {
     return (
@@ -237,6 +378,30 @@ export function SheetPage() {
     }
     setActionError(null);
     void handlePersist(res.sheet);
+
+    // Envia o cartão oficial da magia/habilidade ao chat do Roll20 quando conectado
+    if (isRoll20Connected && spec.sourceId) {
+      if (spec.sourceKind === 'spell') {
+        const spellDef = dataRegistry.getSpellById(spec.sourceId);
+        if (spellDef) {
+          sendSpellCardToRoll20(sheet.id, sheet.name, spellDef, {
+            whisper: roll20Whisper,
+            targetTabId: roll20Status.activeTabId,
+          });
+        }
+      } else {
+        const matchedAbility = sheet.customAbilities.find(
+          (a) => a.id === spec.sourceId
+        );
+        if (matchedAbility) {
+          sendAbilityCardToRoll20(sheet.id, sheet.name, matchedAbility, {
+            whisper: roll20Whisper,
+            targetTabId: roll20Status.activeTabId,
+          });
+        }
+      }
+    }
+
     const parts: string[] = [];
     if (res.epSpent > 0) parts.push(`-${res.epSpent} PE`);
     if (res.instantSummary) parts.push(res.instantSummary);
@@ -276,6 +441,20 @@ export function SheetPage() {
     void handlePersist(next);
     if (target) {
       showEffectNotification(`Efeito "${target.name}" desativado.`);
+    }
+  };
+
+  const handleConsumeEffects = (effectIds: string[]) => {
+    if (effectIds.length === 0) return;
+    const consumedNames = (sheet.session.activeEffects ?? [])
+      .filter((e) => effectIds.includes(e.id))
+      .map((e) => e.name);
+    const next = deactivateEffectsByIdsOnSheet(sheet, effectIds);
+    void handlePersist(next);
+    if (consumedNames.length > 0) {
+      showEffectNotification(
+        `✨ Efeito consumido na rolagem: ${consumedNames.join(', ')}`
+      );
     }
   };
 
@@ -449,6 +628,33 @@ export function SheetPage() {
 
             <button
               type="button"
+              onClick={() => setShowRoll20(true)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold cursor-pointer transition ${
+                isRoll20Connected
+                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                  : 'border-border bg-surface-elevated text-foreground hover:border-primary dark:hover:border-accent'
+              }`}
+              title={
+                isRoll20Connected
+                  ? 'Roll20 conectado — configurar ponte, 3 barras ou exportar ficha'
+                  : 'Integrar ou exportar ficha para o Roll20'
+              }
+            >
+              <Radio
+                className={`w-4 h-4 ${
+                  isRoll20Connected
+                    ? 'text-emerald-500'
+                    : 'text-primary dark:text-accent'
+                }`}
+              />
+              Roll20
+              {isRoll20Connected && (
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowExportPdf(true)}
               className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3.5 py-2 text-xs font-semibold hover:brightness-110 cursor-pointer"
             >
@@ -460,7 +666,10 @@ export function SheetPage() {
       </header>
 
       {/* Atributos & 6 Proteções */}
-      <AttributesProtectionsGrid sheet={sheet} />
+      <AttributesProtectionsGrid
+        sheet={sheet}
+        onConsumeEffects={handleConsumeEffects}
+      />
 
       {/* Trackers de Sessão */}
       <VitalsAndTrackers
@@ -480,6 +689,7 @@ export function SheetPage() {
         }}
         onActivateSpec={handleActivateSpec}
         onDeactivateEffect={handleDeactivateEffect}
+        onConsumeEffects={handleConsumeEffects}
         onOpenActiveEffects={(tab = 'active') => setActiveEffectsModalTab(tab)}
       />
 
@@ -536,6 +746,13 @@ export function SheetPage() {
         <PdfExportModal
           sheet={sheet}
           onClose={() => setShowExportPdf(false)}
+        />
+      )}
+      {showRoll20 && (
+        <Roll20Modal
+          sheet={sheet}
+          initialTab={isRemoteMasterView ? 'export' : 'bridge'}
+          onClose={() => setShowRoll20(false)}
         />
       )}
     </div>

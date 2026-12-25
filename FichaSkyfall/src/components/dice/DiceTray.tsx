@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dices, Flame, Minus, Plus, Swords, Trash2, X } from 'lucide-react';
+import { Dices, Flame, Minus, Plus, Sparkles, Swords, Trash2, X } from 'lucide-react';
 import { useDiceStore } from '@/store/useDiceStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import type { DiceRollResult } from '@/types';
@@ -88,13 +88,13 @@ function formatRollBreakdown(item: DiceRollResult): string {
   if (
     item.advantage !== 'normal' &&
     item.rollSets &&
-    item.rollSets.length === 2 &&
+    item.rollSets.length >= 2 &&
     (item.rollSets[0]?.length ?? 0) > 1
   ) {
-    const [setA, setB] = item.rollSets as [number[], number[]];
-    const sumA = setA.reduce((a, b) => a + b, 0);
-    const sumB = setB.reduce((a, b) => a + b, 0);
-    return `Dados: [${setA.join(', ')}] (${sumA}) vs [${setB.join(', ')}] (${sumB}) (${advantageLabel} → ${item.chosenRoll})`;
+    const setsText = item.rollSets
+      .map((s) => `[${s.join(', ')}] (${s.reduce((a, b) => a + b, 0)})`)
+      .join(' vs ');
+    return `Dados: ${setsText} (${advantageLabel} → ${item.chosenRoll})`;
   }
 
   if (item.advantage !== 'normal') {
@@ -478,9 +478,36 @@ export function DiceTray() {
                             <span className="truncate">{item.label}</span>
                           </p>
                           <p className="text-xs text-muted break-words">
-                            {formatRollBreakdown(item)}
-                            {item.modifier !== 0 &&
-                              ` ${item.modifier > 0 ? '+' : ''}${item.modifier}`}
+                            {item.sentToRoll20Mode === 'native' ? (
+                              <span>
+                                Enviado ao Roll20 (Dados 3D)
+                                {item.modifier !== 0
+                                  ? ` · Mod ${item.modifier > 0 ? '+' : ''}${item.modifier}`
+                                  : ''}
+                                {item.amplifyThreshold
+                                  ? ` · Ampliar ${item.amplifyThreshold}+`
+                                  : ''}
+                              </span>
+                            ) : (
+                              <>
+                                {formatRollBreakdown(item)}
+                                {item.modifier !== 0 &&
+                                  ` ${item.modifier > 0 ? '+' : ''}${item.modifier}`}
+                              </>
+                            )}
+                            {item.bonusDiceRolls?.map((bd, idx) => (
+                              <span
+                                key={`bd-${idx}`}
+                                className="text-primary dark:text-accent font-semibold"
+                              >
+                                {' '}
+                                {bd.subtotal >= 0 ? `+${bd.subtotal}` : bd.subtotal}
+                                {bd.rolls.length > 0
+                                  ? ` [${bd.formula}: ${bd.rolls.join(', ')}]`
+                                  : ''}{' '}
+                                ({bd.label})
+                              </span>
+                            ))}
                             {item.catharsisInterventions.map((c, idx) => (
                               <span key={idx} className="text-accent font-bold">
                                 {' '}
@@ -489,18 +516,36 @@ export function DiceTray() {
                               </span>
                             ))}
                           </p>
+                          {item.appliedEffectLabels &&
+                            item.appliedEffectLabels.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-1">
+                                {item.appliedEffectLabels.map((lbl, idx) => (
+                                  <span
+                                    key={`ef-${idx}`}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-plum-ribbon/75 text-plum-ribbon-foreground dark:bg-primary/30 dark:text-accent border border-primary/20 dark:border-accent/30"
+                                  >
+                                    <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                    {lbl}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                         </div>
                         <span
                           data-testid={`roll-total-${item.id}`}
-                          className={`text-2xl font-display font-extrabold shrink-0 ${
-                            item.isCriticalHit
-                              ? 'text-success'
-                              : item.isCriticalMiss
-                                ? 'text-danger'
-                                : 'text-primary dark:text-accent'
+                          className={`font-display font-extrabold shrink-0 ${
+                            item.sentToRoll20Mode === 'native'
+                              ? 'text-xs uppercase tracking-wider px-2 py-1 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40'
+                              : item.isCriticalHit
+                                ? 'text-2xl text-success'
+                                : item.isCriticalMiss
+                                  ? 'text-2xl text-danger'
+                                  : 'text-2xl text-primary dark:text-accent'
                           }`}
                         >
-                          {item.total}
+                          {item.sentToRoll20Mode === 'native'
+                            ? 'Roll20 3D'
+                            : item.total}
                         </span>
                       </div>
 
@@ -553,10 +598,21 @@ export function DiceTray() {
                             const displayedBase = item.isCriticalHit
                               ? doubleFormulaDice(formula)
                               : formula;
-                            const formulaPreview =
+                            const extraDmgPreview = (item.extraDamageDice ?? [])
+                              .map((d) =>
+                                item.isCriticalHit
+                                  ? doubleFormulaDice(d.formula)
+                                  : d.formula
+                              )
+                              .join(' + ');
+                            const formulaParts = [
+                              displayedBase,
                               attackAmplifyActive && previewAmplifyDice
-                                ? `${displayedBase} + ${previewAmplifyDice} Ampliar`
-                                : displayedBase;
+                                ? `${previewAmplifyDice} Ampliar`
+                                : null,
+                              extraDmgPreview ? extraDmgPreview : null,
+                            ].filter(Boolean);
+                            const formulaPreview = formulaParts.join(' + ');
                             const actionPrefix =
                               damageAlternatives.length > 1
                                 ? item.isCriticalHit
@@ -572,42 +628,102 @@ export function DiceTray() {
                                   : `Ampliar ${item.amplifyThreshold}+ não ativado no ataque (dado: ${effectiveAttackValue})`
                                 : `Rolar dano da arma (${formulaPreview})`;
 
-                            return (
-                              <button
-                                key={formula}
-                                type="button"
-                                title={buttonTitle}
-                                onClick={() => {
-                                  void roll({
-                                    label: getDamageLabelFromAttack(item),
-                                    kind: 'damage',
-                                    modifier: 0,
-                                    advantage: 'normal',
-                                    damageDiceFormula: formula,
-                                    damageType: item.damageType,
-                                    amplifyThreshold: item.amplifyThreshold,
-                                    amplifyDamageFormula: cleanAmplifyFormula,
-                                    attackRollValue: effectiveAttackValue,
-                                    attackNaturalD20: item.naturalD20,
-                                    includeAmplifyDamage: attackAmplifyActive,
-                                    isCriticalDamage: item.isCriticalHit,
-                                  }).catch(() => {});
-                                }}
-                                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-                                  attackAmplifyActive || item.isCriticalHit
-                                    ? 'bg-primary text-primary-foreground hover:brightness-110'
-                                    : 'border border-primary/45 bg-primary/10 text-primary dark:text-accent hover:bg-primary/20'
-                                }`}
-                              >
-                                <Swords className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {actionPrefix} ({formulaPreview})
-                                  {item.damageType && damageAlternatives.length === 1
-                                    ? ` · ${item.damageType}`
-                                    : ''}
-                                </span>
-                              </button>
-                            );
+                              return (
+                                <div key={formula} className="inline-flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    title={buttonTitle}
+                                    onClick={() => {
+                                      void roll({
+                                        label: getDamageLabelFromAttack(item),
+                                        kind: 'damage',
+                                        modifier: 0,
+                                        advantage: 'normal',
+                                        damageDiceFormula: formula,
+                                        damageType: item.damageType,
+                                        amplifyThreshold: item.amplifyThreshold,
+                                        amplifyDamageFormula: cleanAmplifyFormula,
+                                        ...(item.extraDamageDice &&
+                                        item.extraDamageDice.length > 0
+                                          ? { extraDamageDice: item.extraDamageDice }
+                                          : {}),
+                                        attackRollValue: effectiveAttackValue,
+                                        attackNaturalD20: item.naturalD20,
+                                        includeAmplifyDamage: attackAmplifyActive,
+                                        isCriticalDamage: item.isCriticalHit,
+                                      }).catch(() => {});
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                                      attackAmplifyActive || item.isCriticalHit
+                                        ? 'bg-primary text-primary-foreground hover:brightness-110'
+                                        : 'border border-primary/45 bg-primary/10 text-primary dark:text-accent hover:bg-primary/20'
+                                    }`}
+                                  >
+                                    <Swords className="w-3.5 h-3.5 shrink-0" />
+                                    <span>
+                                      {actionPrefix} ({formulaPreview})
+                                      {item.damageType && damageAlternatives.length === 1
+                                        ? ` · ${item.damageType}`
+                                        : ''}
+                                    </span>
+                                  </button>
+                                  {item.sentToRoll20Mode === 'native' &&
+                                    cleanAmplifyFormula && (
+                                      <button
+                                        type="button"
+                                        title={`Rolar dano com Ampliar (+${cleanAmplifyFormula}) no Roll20 (3D)`}
+                                        onClick={() => {
+                                          void roll({
+                                            label: getDamageLabelFromAttack(item),
+                                            kind: 'damage',
+                                            modifier: 0,
+                                            advantage: 'normal',
+                                            damageDiceFormula: formula,
+                                            damageType: item.damageType,
+                                            amplifyThreshold: item.amplifyThreshold,
+                                            amplifyDamageFormula: cleanAmplifyFormula,
+                                            ...(item.extraDamageDice &&
+                                            item.extraDamageDice.length > 0
+                                              ? { extraDamageDice: item.extraDamageDice }
+                                              : {}),
+                                            includeAmplifyDamage: true,
+                                            isCriticalDamage: false,
+                                          }).catch(() => {});
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-md border border-accent/50 bg-accent/10 text-accent px-2 py-1.5 text-[11px] font-bold hover:bg-accent/20 cursor-pointer"
+                                      >
+                                        +Ampliar ({cleanAmplifyFormula})
+                                      </button>
+                                    )}
+                                  {item.sentToRoll20Mode === 'native' && (
+                                    <button
+                                      type="button"
+                                      title="Rolar dano crítico (2× dados) no Roll20 (3D)"
+                                      onClick={() => {
+                                        void roll({
+                                          label: getDamageLabelFromAttack(item),
+                                          kind: 'damage',
+                                          modifier: 0,
+                                          advantage: 'normal',
+                                          damageDiceFormula: formula,
+                                          damageType: item.damageType,
+                                          amplifyThreshold: item.amplifyThreshold,
+                                          amplifyDamageFormula: cleanAmplifyFormula,
+                                          ...(item.extraDamageDice &&
+                                          item.extraDamageDice.length > 0
+                                            ? { extraDamageDice: item.extraDamageDice }
+                                            : {}),
+                                          includeAmplifyDamage: Boolean(cleanAmplifyFormula),
+                                          isCriticalDamage: true,
+                                        }).catch(() => {});
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-md border border-emerald-600/50 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 px-2 py-1.5 text-[11px] font-bold hover:bg-emerald-600/20 cursor-pointer"
+                                    >
+                                      Crítico (2×)
+                                    </button>
+                                  )}
+                                </div>
+                              );
                           })}
                         </div>
                       )}

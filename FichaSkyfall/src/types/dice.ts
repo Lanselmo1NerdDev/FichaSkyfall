@@ -2,6 +2,18 @@ import type { AttributeKey } from './attributes';
 
 export type RollAdvantageMode = 'normal' | 'advantage' | 'disadvantage';
 
+export interface BonusDieSpec {
+  formula: string; // Ex: "1d4", "1d6", "+10"
+  label?: string;
+}
+
+export interface BonusDieRollResult {
+  label: string;
+  formula: string;
+  rolls: number[];
+  subtotal: number;
+}
+
 export interface DiceRollSpec {
   label: string;
   kind: 'test' | 'attack' | 'damage' | 'catharsis' | 'custom';
@@ -9,11 +21,19 @@ export interface DiceRollSpec {
   diceSides?: number;
   modifier: number;
   advantage?: RollAdvantageMode;
+  /** Dado(s) extra(s) ao rolar com vantagem/desvantagem (ex.: Persistência Élfica -> 3d20) */
+  extraAdvantageDice?: number;
+  /** Dados ou bônus extras de efeitos ativos (ex.: Orientação +1d4, Rato de Biblioteca +1d6, Arma Elemental +1d4) */
+  bonusDice?: BonusDieSpec[];
+  /** Rótulos de efeitos ativos / condições aplicados automaticamente nesta rolagem */
+  appliedEffectLabels?: string[];
   attributeUsed?: AttributeKey;
   amplifyThreshold?: number;
   damageDiceFormula?: string; // Ex: "1d8+3" ou "2d6+4"
   damageType?: string; // Ex: "Cortante"
   amplifyDamageFormula?: string; // Ex: "1d6", "1d8", "1d10"
+  /** Dados extras de dano de efeitos ativos que acompanham o ataque para o botão Rolar Dano */
+  extraDamageDice?: BonusDieSpec[];
   attackRollValue?: number; // Valor efetivo do dado de ataque (d20 + Catarse) para validar Ampliar
   attackNaturalD20?: number; // Valor natural do d20 de ataque (20 = crítico)
   includeAmplifyDamage?: boolean; // Fallback explícito caso não haja attackRollValue
@@ -43,6 +63,8 @@ export interface DiceRollResult {
   rolls: number[];
   rollSets?: number[][];
   diceGroups?: DiceRollGroup[];
+  bonusDiceRolls?: BonusDieRollResult[];
+  appliedEffectLabels?: string[];
   chosenRoll: number;
   modifier: number;
   catharsisInterventions: CatharsisIntervention[];
@@ -55,6 +77,9 @@ export interface DiceRollResult {
   amplifyDamageFormula?: string;
   damageDiceFormula?: string;
   damageType?: string;
+  extraDamageDice?: BonusDieSpec[];
   attackRollValue?: number;
   advantage: RollAdvantageMode;
+  /** Preenchido quando a rolagem foi enviada à ponte do Roll20 ('native' = Dados 3D no Roll20, 'mirror' = espelhada). */
+  sentToRoll20Mode?: 'native' | 'mirror';
 }

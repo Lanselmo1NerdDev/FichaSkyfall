@@ -1,4 +1,10 @@
-import type { DiceRollGroup, DiceRollResult, DiceRollSpec } from '@/types';
+import type {
+  BonusDieRollResult,
+  BonusDieSpec,
+  DiceRollGroup,
+  DiceRollResult,
+  DiceRollSpec,
+} from '@/types';
 import { convertRollTotalToAttribute } from '@/types';
 
 export type RngFn = () => number;
@@ -65,10 +71,39 @@ export function parseDamageFormula(formula: string): ParsedDamageFormula {
   return { terms, flatModifier };
 }
 
+function rollBonusDiceList(
+  specs: readonly BonusDieSpec[] | undefined,
+  rng: RngFn
+): { results: BonusDieRollResult[]; sum: number } {
+  if (!specs || specs.length === 0) return { results: [], sum: 0 };
+  const results: BonusDieRollResult[] = [];
+  let sum = 0;
+  for (const entry of specs) {
+    const parsed = parseDamageFormula(entry.formula);
+    const rolls: number[] = [];
+    let subtotal = parsed.flatModifier;
+    for (const term of parsed.terms) {
+      for (let i = 0; i < term.diceCount; i += 1) {
+        const v = rollDie(term.diceSides, rng);
+        rolls.push(v);
+        subtotal += term.sign * v;
+      }
+    }
+    results.push({
+      label: entry.label ?? entry.formula,
+      formula: entry.formula,
+      rolls,
+      subtotal,
+    });
+    sum += subtotal;
+  }
+  return { results, sum };
+}
+
 /**
  * Executa uma rolagem de Skyfall RPG (d20 com Vantagem/Desvantagem, Crítico 20,
- * Erro Crítico 1, verificação de Ampliar X+, dano de arma com Ampliar/Crítico
- * ou rolagem customizada XdY com soma ou Vantagem/Desvantagem em qualquer dado).
+ * Erro Crítico 1, verificação de Ampliar X+, dano de arma com Ampliar/Crítico,
+ * dados extras de efeitos ativos ou rolagem customizada XdY).
  */
 export function rollDice(
   spec: DiceRollSpec,
@@ -130,11 +165,32 @@ export function rollDice(
       }
     }
 
+    // Dados extras de dano de efeitos ativos (ex.: Arma Elemental +1d4, Golpe Divino +1d6)
+    let extraDamageFlat = 0;
+    for (const extra of spec.extraDamageDice ?? []) {
+      const parsedExtra = parseDamageFormula(extra.formula);
+      extraDamageFlat += parsedExtra.flatModifier;
+      const baseLabel = extra.label ?? extra.formula;
+      for (const term of parsedExtra.terms) {
+        const count = Math.min(100, term.diceCount * diceMultiplier);
+        const rolls = Array.from({ length: count }, () => rollDie(term.diceSides, rng));
+        const rawSum = rolls.reduce((a, b) => a + b, 0);
+        diceGroups.push({
+          label: isCriticalDamage ? `${baseLabel} · Crítico 2×` : baseLabel,
+          diceCount: count,
+          diceSides: term.diceSides,
+          rolls,
+          subtotal: term.sign * rawSum,
+        });
+      }
+    }
+
     const allRolls = diceGroups.flatMap((g) => g.rolls);
     const diceSum = diceGroups.reduce((sum, g) => sum + g.subtotal, 0);
     const totalModifier =
       parsedBase.flatModifier +
       (parsedAmplify?.flatModifier ?? 0) +
+      extraDamageFlat +
       spec.modifier;
     const primaryGroup = diceGroups[0];
 
@@ -160,6 +216,9 @@ export function rollDice(
         : {}),
       damageDiceFormula: spec.damageDiceFormula,
       ...(spec.damageType ? { damageType: spec.damageType } : {}),
+      ...(spec.appliedEffectLabels && spec.appliedEffectLabels.length > 0
+        ? { appliedEffectLabels: spec.appliedEffectLabels }
+        : {}),
       ...(typeof spec.attackRollValue === 'number'
         ? { attackRollValue: spec.attackRollValue }
         : {}),
@@ -173,6 +232,12 @@ export function rollDice(
     ...(spec.amplifyDamageFormula
       ? { amplifyDamageFormula: spec.amplifyDamageFormula }
       : {}),
+    ...(spec.extraDamageDice && spec.extraDamageDice.length > 0
+      ? { extraDamageDice: spec.extraDamageDice }
+      : {}),
+    ...(spec.appliedEffectLabels && spec.appliedEffectLabels.length > 0
+      ? { appliedEffectLabels: spec.appliedEffectLabels }
+      : {}),
   };
 
   const isD20Kind = spec.kind === 'test' || spec.kind === 'attack';
@@ -185,12 +250,27 @@ export function rollDice(
   const advantage =
     spec.kind === 'catharsis' ? 'normal' : (spec.advantage ?? 'normal');
 
+  const rollBonus = () => {
+    const res =
+      spec.kind === 'catharsis'
+        ? { results: [], sum: 0 }
+        : rollBonusDiceList(spec.bonusDice, rng);
+    return {
+      sum: res.sum,
+      meta: res.results.length > 0 ? { bonusDiceRolls: res.results } : {},
+    };
+  };
+
   if (advantage !== 'normal') {
+    const extraAdvCount = Math.max(0, Math.min(5, spec.extraAdvantageDice ?? 0));
+    const poolSize = 2 + extraAdvCount;
+
     if (count === 1) {
-      const rolls = [rollDie(sides, rng), rollDie(sides, rng)];
+      const rolls = Array.from({ length: poolSize }, () => rollDie(sides, rng));
       const chosenRoll =
         advantage === 'advantage' ? Math.max(...rolls) : Math.min(...rolls);
-      const total = chosenRoll + spec.modifier;
+      const bonus = rollBonus();
+      const total = chosenRoll + spec.modifier + bonus.sum;
 
       return {
         id: crypto.randomUUID(),
@@ -213,18 +293,29 @@ export function rollDice(
             : false,
         amplifyThreshold: isSingleD20Roll ? spec.amplifyThreshold : undefined,
         ...weaponMeta,
+        ...bonus.meta,
         advantage,
       };
     }
 
-    // Múltiplos dados com Vantagem/Desvantagem: rola dois conjuntos de NdX e escolhe a maior/menor soma
-    const setA = Array.from({ length: count }, () => rollDie(sides, rng));
-    const setB = Array.from({ length: count }, () => rollDie(sides, rng));
-    const sumA = setA.reduce((a, b) => a + b, 0);
-    const sumB = setB.reduce((a, b) => a + b, 0);
-    const pickA = advantage === 'advantage' ? sumA >= sumB : sumA <= sumB;
-    const chosenSet = pickA ? setA : setB;
-    const chosenRoll = pickA ? sumA : sumB;
+    // Múltiplos dados com Vantagem/Desvantagem: rola conjuntos de NdX e escolhe a maior/menor soma
+    const rollSets = Array.from({ length: poolSize }, () =>
+      Array.from({ length: count }, () => rollDie(sides, rng))
+    );
+    const sums = rollSets.map((s) => s.reduce((a, b) => a + b, 0));
+    let bestIdx = 0;
+    for (let i = 1; i < sums.length; i += 1) {
+      if (
+        advantage === 'advantage'
+          ? sums[i]! > sums[bestIdx]!
+          : sums[i]! < sums[bestIdx]!
+      ) {
+        bestIdx = i;
+      }
+    }
+    const chosenSet = rollSets[bestIdx]!;
+    const chosenRoll = sums[bestIdx]!;
+    const bonus = rollBonus();
 
     return {
       id: crypto.randomUUID(),
@@ -234,21 +325,23 @@ export function rollDice(
       diceCount: count,
       diceSides: sides,
       rolls: chosenSet,
-      rollSets: [setA, setB],
+      rollSets,
       chosenRoll,
       modifier: spec.modifier,
       catharsisInterventions: [],
-      total: chosenRoll + spec.modifier,
+      total: chosenRoll + spec.modifier + bonus.sum,
       isCriticalHit: false,
       isCriticalMiss: false,
       triggeredAmplify: false,
       ...weaponMeta,
+      ...bonus.meta,
       advantage,
     };
   }
 
   const rolls = Array.from({ length: count }, () => rollDie(sides, rng));
   const sum = rolls.reduce((a, b) => a + b, 0);
+  const bonus = rollBonus();
 
   return {
     id: crypto.randomUUID(),
@@ -261,7 +354,7 @@ export function rollDice(
     chosenRoll: sum,
     modifier: spec.modifier,
     catharsisInterventions: [],
-    total: sum + spec.modifier,
+    total: sum + spec.modifier + bonus.sum,
     naturalD20: isSingleD20Roll ? sum : undefined,
     isCriticalHit: isSingleD20Roll ? sum === 20 : false,
     isCriticalMiss: isSingleD20Roll ? sum === 1 : false,
@@ -271,6 +364,7 @@ export function rollDice(
         : false,
     amplifyThreshold: isSingleD20Roll ? spec.amplifyThreshold : undefined,
     ...weaponMeta,
+    ...bonus.meta,
     advantage: 'normal',
   };
 }

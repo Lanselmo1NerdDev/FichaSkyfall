@@ -2,6 +2,9 @@ import type {
   AbilityBlock,
   ActiveEffect,
   ActiveEffectBonus,
+  ActiveEffectBonusDamage,
+  ActiveEffectRollBonus,
+  ActiveEffectRollModifier,
   ActiveEffectSourceKind,
   ActiveEffectSpecialMovement,
   AttributeKey,
@@ -15,6 +18,11 @@ import type {
   TalentDefinition,
 } from '@/types';
 import { dataRegistry } from './registry';
+import {
+  formatRollBonusBadge,
+  formatRollModifierBadge,
+  getEspecialistaDieFormula,
+} from './rollEffects';
 import { SKILLS_BY_ID } from './skills';
 
 export interface ActiveEffectEnhancementRule {
@@ -24,6 +32,7 @@ export interface ActiveEffectEnhancementRule {
   requiredAdvancedPathId?: string;
   requiredTalentId?: string;
   requiredHeritageId?: string;
+  requiredDeityId?: string;
   /** Por padrão true quando extraEpCost > 0: exige extraEpCost <= sheet.computed.maxModificationEp */
   respectModLimit?: boolean;
 }
@@ -36,16 +45,29 @@ export interface ActiveEffectEnhancement {
   nameSuffix?: string;
   /** Custo adicional de PE sobre o custo base */
   extraEpCost: number;
+  /** Quando definido, substitui o custo total de PE em vez de somar ao custo base */
+  overrideEpCost?: number;
   description?: string;
   duration?: string;
   instantOnly?: boolean;
   /** Se true, substitui os bônus base; se false (padrão), soma aos bônus base */
   replaceBonuses?: boolean;
   bonuses?: ActiveEffectBonus[];
+  replaceRollModifiers?: boolean;
+  rollModifiers?: ActiveEffectRollModifier[];
+  replaceRollBonuses?: boolean;
+  rollBonuses?: ActiveEffectRollBonus[];
+  replaceBonusDamageDice?: boolean;
+  bonusDamageDice?: ActiveEffectBonusDamage[];
   grantedConditionIds?: string[];
   displacementMultiplier?: number;
   minPhysicalProtection?: number;
   specialMovements?: ActiveEffectSpecialMovement[];
+  meleeReachBonus?: number;
+  useSpellcastingAttrForWeapons?: boolean;
+  abilityEpCostReduction?: number;
+  consumeOnRoll?: boolean;
+  extraBadges?: string[];
   tempHpGranted?: number;
   unlockRule?: ActiveEffectEnhancementRule;
 }
@@ -63,15 +85,24 @@ export interface CatalogActiveEffectSpec {
   /** Aplica penalidade arcana de armadura ao conjurar magia (camada superficial+) */
   isArcaneSpell?: boolean;
   bonuses: ActiveEffectBonus[];
+  rollModifiers?: ActiveEffectRollModifier[];
+  rollBonuses?: ActiveEffectRollBonus[];
+  bonusDamageDice?: ActiveEffectBonusDamage[];
   grantedConditionIds?: string[];
   displacementMultiplier?: number;
   minPhysicalProtection?: number;
   specialMovements?: ActiveEffectSpecialMovement[];
+  meleeReachBonus?: number;
+  useSpellcastingAttrForWeapons?: boolean;
+  abilityEpCostReduction?: number;
+  consumeOnRoll?: boolean;
+  extraBadges?: string[];
   tempHpGranted?: number;
+  tempHpFromClassLevel?: ClassId;
   tempEpFromProficiency?: boolean;
   /** Rótulo da versão base quando houver opções de aumento */
   baseOptionLabel?: string;
-  /** Opções de aumento/modificação liberáveis por nível, trilha avançada, talento ou limite de modificação */
+  /** Opções de aumento/modificação liberáveis por nível, trilha avançada, talento, deusa ou limite de modificação */
   enhancements?: ActiveEffectEnhancement[];
 }
 
@@ -103,15 +134,83 @@ export const DAMAGE_TYPES_LIST: readonly DamageType[] = [
 ] as const;
 
 /**
+ * Habilidades temporárias de Herança cuja regra está descrita no bloco da Herança
+ * (sem item separado em `heritage.traits`), para exibição e ativação na ficha.
+ */
+const HERITAGE_ACTIVATABLE_TRAITS: Record<string, readonly AbilityBlock[]> = {
+  'humani-mortalha': [
+    {
+      id: 'humani-mortalha-companheira',
+      name: 'A Morte é Minha Companheira',
+      execution: 'reacao',
+      epCost: 0,
+      descriptors: ['HUMANI', 'MORTALHA'],
+      duration: 'Instantânea',
+      summary:
+        'Quando uma criatura cai a 0 PV em combate, recebe PE temporários iguais ao seu bônus de proficiência.',
+    },
+  ],
+  'kishin-lideranca': [
+    {
+      id: 'kishin-lideranca-inspirar',
+      name: 'Inspirar Aliados (Liderança Alada)',
+      execution: 'acao_bonus',
+      epCost: 0,
+      descriptors: ['KISHIN', 'INSPIRAÇÃO'],
+      duration: 'Uma cena',
+      summary: 'Inspira aliados em até 9 m com sua presença de liderança.',
+    },
+  ],
+  'sanguir-alquimista-vitae': [
+    {
+      id: 'sanguir-alquimista-modificar',
+      name: 'Modificar com Sangue',
+      execution: 'acao_bonus',
+      epCost: 0,
+      descriptors: ['SANGUIR', 'VITAE'],
+      duration: 'Uma cena',
+      summary: 'Concede um descritor extra a uma arma empunhada por uma cena.',
+    },
+  ],
+  'sanguir-superpredador': [
+    {
+      id: 'sanguir-superpredador-cacada',
+      name: 'Finalizar a Caçada',
+      execution: 'passiva',
+      epCost: 0,
+      descriptors: ['SANGUIR', 'SUPERPREDADOR'],
+      duration: 'Enquanto Machucado',
+      summary: 'Recebe vantagem em testes e ataques enquanto estiver Machucado.',
+    },
+  ],
+  'tatsunoko-kobo': [
+    {
+      id: 'tatsunoko-kobo-juiz',
+      name: 'Juiz da Kobo',
+      execution: 'passiva',
+      epCost: 0,
+      descriptors: ['TATSUNOKO', 'KOBO'],
+      duration: 'Próximo teste',
+      summary:
+        'Recebe vantagem em testes de Diplomacia, Intuição ou Intimidação para arbitrar e julgar.',
+    },
+  ],
+};
+
+/**
  * Catálogo estruturado de modificações temporárias das habilidades, talentos e magias
  * oficiais do Livro Básico de Skyfall RPG 1.0.
  */
-const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourceId' | 'sourceLabel'>> = {
+const CATALOG_EFFECTS_BY_ID: Record<
+  string,
+  Omit<CatalogActiveEffectSpec, 'sourceId' | 'sourceLabel'>
+> = {
   // === ANTECEDENTES ===
   'bg-sempre-em-fuga': {
     sourceKind: 'ability',
     name: 'Sempre em Fuga',
-    description: 'No começo do turno, aumenta seu deslocamento em +3 m até o fim do turno.',
+    description:
+      'No começo do turno, aumenta seu deslocamento em +3 m até o fim do turno.',
     duration: 'Até o fim do turno',
     epCost: 1,
     bonuses: [{ target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 3 } }],
@@ -119,7 +218,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'bg-mascaras': {
     sourceKind: 'ability',
     name: 'Esconder-se na Multidão',
-    description: 'Fica Invisível enquanto estiver em meio a uma multidão.',
+    description:
+      'Fica Invisível enquanto estiver em meio a uma multidão (Protegido e vantagem em ataques).',
     duration: 'Até o fim do próximo turno',
     epCost: 1,
     bonuses: [],
@@ -132,56 +232,120 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     duration: 'Até o fim do turno',
     epCost: 1,
     bonuses: [
-      { target: { type: 'DamageResistance', damageType: 'Necrótico' }, modifier: { type: 'Fixed', value: 1 } },
+      {
+        target: { type: 'DamageResistance', damageType: 'Necrótico' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
     ],
   },
   'bg-animar-plateia': {
     sourceKind: 'ability',
     name: 'Animar a Plateia',
-    description: 'Performance ativa: criaturas em 9 m ficam Encantadas enquanto mantiver a apresentação.',
+    description:
+      'Performance ativa: criaturas em 9 m ficam Encantadas enquanto mantiver a apresentação.',
     duration: 'Enquanto mantiver',
     epCost: 1,
     bonuses: [],
+    extraBadges: ['Criaturas em 9 m: Encantadas'],
+  },
+  'bg-oferta-relampago': {
+    sourceKind: 'ability',
+    name: 'Oferta Relâmpago',
+    description:
+      'Ao gastar 1 ponto de catarse, reduz em -1 PE o custo de todas as suas habilidades até o fim do turno (mínimo 1 PE).',
+    duration: 'Até o fim do turno',
+    epCost: 0,
+    bonuses: [],
+    abilityEpCostReduction: 1,
+  },
+  'bg-investigacao-precisa': {
+    sourceKind: 'ability',
+    name: 'Investigação Precisa',
+    description:
+      '1×/rodada, recebe vantagem em testes de INT, SAB ou CAR para investigar uma cena ou descobrir informações.',
+    duration: 'Próximo teste (1×/rodada)',
+    epCost: 0,
+    bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attributes', attributes: ['INT', 'SAB', 'CAR'] },
+        label: 'Vantagem: INT/SAB/CAR',
+      },
+    ],
   },
   'bg-eureka': {
     sourceKind: 'ability',
     name: 'Eureka',
-    description: 'Vantagem em teste de INT ou SAB para pesquisar ou descobrir informações.',
-    duration: 'Instantânea',
+    description:
+      'Vantagem no próximo teste de INT ou SAB para pesquisar ou descobrir informações.',
+    duration: 'Próximo teste',
     epCost: 1,
-    instantOnly: true,
     bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attributes', attributes: ['INT', 'SAB'] },
+        label: 'Vantagem: INT/SAB',
+      },
+    ],
   },
   'bg-veterano-campo': {
     sourceKind: 'ability',
     name: 'Veterano de Campo',
-    description: 'Vantagem em todos os testes durante a 1ª rodada de combate.',
+    description:
+      'Vantagem em todos os testes e ataques durante a 1ª rodada de combate.',
     duration: '1ª rodada',
     epCost: 1,
     bonuses: [],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'all_rolls' },
+        label: 'Vantagem: Todos os testes e ataques',
+      },
+    ],
   },
   'bg-carteira-opathiana': {
     sourceKind: 'ability',
     name: 'Carteira Opathiana de Habilitação',
-    description: 'Proficiência (ou Expert se já proficiente) na Aptidão de condução do veículo.',
+    description:
+      'Proficiência (ou Expert se já proficiente) na Aptidão de condução do veículo.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
+    extraBadges: ['Prof./Expert em Condução'],
   },
 
   // === LEGADOS, HERANÇAS & TALENTOS DE LEGADO ===
   'anuro-bufonin-inflar': {
     sourceKind: 'ability',
     name: 'Inflar',
-    description: 'Vantagem em CAR (Intimidação/Diplomacia) e +1,5 m de alcance nos ataques.',
+    description:
+      'Vantagem em CAR (Intimidação/Diplomacia) e +1,5 m de alcance nos ataques corpo a corpo.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
+    meleeReachBonus: 1.5,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: {
+          type: 'skills',
+          skillIds: ['intimidacao', 'diplomacia'],
+          attribute: 'CAR',
+        },
+        label: 'Vantagem: CAR (Intimidação/Diplomacia)',
+      },
+    ],
   },
   'anuro-ranin-soro': {
     sourceKind: 'ability',
     name: 'Produzir Soro',
-    description: 'Cura condição Envenenado ou reduz doença em 1 nível. Com o talento Soro Restaurador, pode gastar +1 PE (repetível) para curar +1d6 PV.',
+    description:
+      'Cura condição Envenenado ou reduz doença em 1 nível. Com o talento Soro Restaurador, pode gastar +1 PE (repetível) para curar +1d6 PV.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
@@ -225,18 +389,79 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'anuro-bolota-devastadora': {
     sourceKind: 'talent',
     name: 'Esfera Anuri da Destruição',
-    description: 'Enquanto inflado, não provoca ataques de oportunidade e realiza ataque livre ao passar por inimigos.',
+    description:
+      'Enquanto inflado, não provoca ataques de oportunidade e realiza ataque livre ao passar por inimigos.',
     duration: 'Até o fim do turno',
     epCost: 1,
     bonuses: [],
+    extraBadges: ['Sem Ataque de Oportunidade'],
   },
   'anuro-derme-catalisadora': {
     sourceKind: 'talent',
     name: 'Derme Catalisadora de Elementos',
-    description: 'Resistência ao elemento sofrido e +1d6 ESPECIAL no próximo ataque.',
+    description:
+      'Resistência ao elemento sofrido e +1d6 ESPECIAL no próximo ataque.',
     duration: 'Até o próximo ataque',
     epCost: 1,
+    bonuses: [
+      {
+        target: { type: 'DamageResistance', damageType: 'Ácido' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+    ],
+    bonusDamageDice: [{ formula: '1d6', damageType: 'Especial' }],
+    baseOptionLabel: 'Elemento Ácido (Resistência a Ácido + 1d6 Especial)',
+    enhancements: [
+      {
+        id: 'derme-eletrico',
+        label: 'Elemento Elétrico (Resistência a Elétrico + 1d6 Especial)',
+        nameSuffix: 'Elétrico',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Elétrico' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+      {
+        id: 'derme-gelido',
+        label: 'Elemento Gélido (Resistência a Gélido + 1d6 Especial)',
+        nameSuffix: 'Gélido',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Gélido' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+      {
+        id: 'derme-igneo',
+        label: 'Elemento Ígneo (Resistência a Ígneo + 1d6 Especial)',
+        nameSuffix: 'Ígneo',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Ígneo' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+    ],
+  },
+  'anuro-deslocamento-perigoso': {
+    sourceKind: 'talent',
+    name: 'Deslocamento Perigoso (Ataque)',
+    description:
+      'Durante deslocamento especial (natação/escalada/salto), seus ataques causam +1d8 de dano adicional.',
+    duration: 'Durante deslocamento especial',
+    epCost: 0,
     bonuses: [],
+    bonusDamageDice: [{ formula: '1d8', label: '+1d8 (Desloc. Especial)' }],
   },
   'draco-sangue-draconico': {
     sourceKind: 'ability',
@@ -247,18 +472,171 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     instantOnly: true,
     bonuses: [],
   },
+  'elfe-parente': {
+    sourceKind: 'talent',
+    name: 'Eu Tenho ume Parente',
+    description:
+      'Vantagem no próximo teste social, de desafio ou de exploração em cidades (usos = bônus de proficiência).',
+    duration: 'Próximo teste',
+    epCost: 0,
+    bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'all_tests' },
+        label: 'Vantagem: Testes em cidades',
+      },
+    ],
+  },
+  'elfe-persistencia': {
+    sourceKind: 'talent',
+    name: 'Persistência Élfica',
+    description:
+      'No próximo teste ou ataque com vantagem, joga 1 dado de vantagem adicional (3d20 mantendo o maior).',
+    duration: 'Próximo teste',
+    epCost: 1,
+    bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'all_rolls' },
+        extraDice: 1,
+        label: 'Vantagem +1 dado extra (3d20)',
+      },
+    ],
+  },
   'elfe-voz-saal': {
     sourceKind: 'talent',
     name: 'Voz Encantadora de Sa’Al',
-    description: 'Inspira aliado a 9 m para somar dados de catarse ao dano do próximo ataque.',
+    description:
+      'Inspira aliado a 9 m para somar dados de catarse ao dano do próximo ataque.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
+    grantedConditionIds: ['inspirado'],
+    extraBadges: ['Soma Catarse ao dano'],
+  },
+  'humani-mortalha-companheira': {
+    sourceKind: 'ability',
+    name: 'A Morte é Minha Companheira',
+    description:
+      'Recebe PE temporários iguais ao seu bônus de proficiência quando uma criatura cai a 0 PV.',
+    duration: 'Instantânea',
+    epCost: 0,
+    instantOnly: true,
+    tempEpFromProficiency: true,
+    bonuses: [],
+  },
+  'humani-vantagem-derradeira': {
+    sourceKind: 'talent',
+    name: 'Vantagem Derradeira',
+    description: 'Recebe vantagem em ataques contra alvos Machucados.',
+    duration: 'Enquanto alvo Machucado',
+    epCost: 0,
+    bonuses: [],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attacks' },
+        label: 'Vantagem: Ataques (alvo Machucado)',
+      },
+    ],
+  },
+  'kishin-colera-ardente': {
+    sourceKind: 'ability',
+    name: 'Cólera Ardente',
+    description:
+      'Imbui seus ataques com chamas da Fúria, causando +1d6 de dano ÍGNEO adicional (+2d6 no 5º nível).',
+    duration: 'Até o fim do turno',
+    epCost: 1,
+    bonuses: [],
+    bonusDamageDice: [{ formula: '1d6', damageType: 'Ígneo' }],
+    baseOptionLabel: 'Cólera Ardente (+1d6 de dano Ígneo)',
+    enhancements: [
+      {
+        id: 'kishin-colera-nv5',
+        label: 'Cólera Ardente Aprimorada — Nv. 5+ (+2d6 de dano Ígneo)',
+        nameSuffix: '2d6 Ígneo',
+        extraEpCost: 0,
+        replaceBonusDamageDice: true,
+        bonusDamageDice: [{ formula: '2d6', damageType: 'Ígneo' }],
+        description:
+          'Imbui seus ataques com chamas intensificadas (5º nível+): +2d6 de dano ÍGNEO adicional.',
+        unlockRule: { minLevel: 5, respectModLimit: false },
+      },
+    ],
+  },
+  'kishin-lideranca-inspirar': {
+    sourceKind: 'ability',
+    name: 'Inspirar Aliados (Liderança Alada)',
+    description: 'Aliados em 9 m ficam Inspirados pela sua liderança.',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    grantedConditionIds: ['inspirado'],
+  },
+  'sanguir-alquimista-modificar': {
+    sourceKind: 'ability',
+    name: 'Modificar com Sangue',
+    description:
+      'Sua arma recebe um descritor adicional impregnado de Vitae pela cena.',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    extraBadges: ['Arma +1 Descritor'],
+  },
+  'sanguir-superpredador-cacada': {
+    sourceKind: 'ability',
+    name: 'Finalizar a Caçada',
+    description:
+      'Enquanto estiver Machucado, recebe vantagem em todos os seus testes e ataques.',
+    duration: 'Enquanto Machucado',
+    epCost: 0,
+    bonuses: [],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'all_rolls' },
+        label: 'Vantagem: Testes e Ataques (Machucado)',
+      },
+    ],
+  },
+  'sanguir-vitae-arma': {
+    sourceKind: 'talent',
+    name: 'Vitae em Arma',
+    description: 'Imbui sangue na arma para ignorar Redução de Dano do alvo.',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    extraBadges: ['Ataques ignoram RD'],
+  },
+  'tatsunoko-kobo-juiz': {
+    sourceKind: 'ability',
+    name: 'Juiz da Kobo',
+    description:
+      'Vantagem em testes de Diplomacia, Intuição ou Intimidação para arbitrar e julgar.',
+    duration: 'Próximo teste',
+    epCost: 0,
+    bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: {
+          type: 'skills',
+          skillIds: ['diplomacia', 'intuicao', 'intimidacao'],
+        },
+        label: 'Vantagem: Diplomacia/Intuição/Intimidação',
+      },
+    ],
   },
   'urodelo-regeneracao': {
     sourceKind: 'ability',
     name: 'Regeneração da Salamandra',
-    description: 'Joga d6s iguais ao bônus de proficiência para recuperar PV ao ficar Machucado.',
+    description:
+      'Joga d6s iguais ao bônus de proficiência para recuperar PV ao ficar Machucado.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
@@ -278,7 +656,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'gorgon-olhar-petrificante': {
     sourceKind: 'ability',
     name: 'Olhar Petrificante',
-    description: 'Ataque mágico vs CON que deixa o alvo Desorientado (Ampliar 20+: Paralisado).',
+    description:
+      'Ataque mágico vs CON que deixa o alvo Desorientado (Ampliar 20+: Paralisado).',
     duration: 'Instantânea',
     epCost: 2,
     instantOnly: true,
@@ -287,11 +666,15 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'gorgon-forca-cardumes': {
     sourceKind: 'talent',
     name: 'Força dos Cardumes',
-    description: 'Enquanto lutar em maior número, recebe +1 na Proteção de DES e +2 em testes de ATAQUE.',
+    description:
+      'Enquanto lutar em maior número, recebe +1 na Proteção de DES e +2 em testes de ATAQUE.',
     duration: 'Enquanto em maior número',
     epCost: 0,
     bonuses: [
-      { target: { type: 'Protection', attribute: 'DES' }, modifier: { type: 'Fixed', value: 1 } },
+      {
+        target: { type: 'Protection', attribute: 'DES' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
       { target: { type: 'WeaponAttack' }, modifier: { type: 'Fixed', value: 2 } },
       { target: { type: 'SpellAttack' }, modifier: { type: 'Fixed', value: 2 } },
     ],
@@ -299,10 +682,12 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'retornado-memorias-vida-passada': {
     sourceKind: 'talent',
     name: 'Memórias da Vida Passada',
-    description: 'Torna-se proficiente em uma perícia, arma, armadura, escudo ou Proteção até o fim da cena.',
+    description:
+      'Torna-se proficiente em uma perícia, arma, armadura, escudo ou Proteção até o fim da cena.',
     duration: 'Uma cena',
     epCost: 2,
     bonuses: [],
+    extraBadges: ['Proficiência temporária'],
   },
   'retornado-pilha-ossos': {
     sourceKind: 'talent',
@@ -311,22 +696,43 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     duration: 'Até o próximo turno',
     epCost: 2,
     bonuses: [],
+    grantedConditionIds: ['protegido'],
+  },
+  'sombrio-presenca-sombria': {
+    sourceKind: 'ability',
+    name: 'Presença Sombria',
+    description:
+      'Todos os ataques contra você na 1ª rodada de combate são feitos com desvantagem (Protegido).',
+    duration: '1ª rodada',
+    epCost: 0,
+    bonuses: [],
+    grantedConditionIds: ['protegido'],
   },
   'sombrio-manto-mae-sombra': {
     sourceKind: 'talent',
     name: 'Manto da Mãe Sombra',
-    description: 'Fica Inspirado (vantagem em testes e +1d6 dano ESPECIAL) até o fim do próximo turno.',
+    description:
+      'Fica Inspirado (vantagem em testes/ataques e +1d6 dano ESPECIAL) até o fim do próximo turno.',
     duration: 'Até o fim do próximo turno',
     epCost: 0,
     bonuses: [],
     grantedConditionIds: ['inspirado'],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'all_rolls' },
+        label: 'Vantagem: Testes e Ataques',
+      },
+    ],
+    bonusDamageDice: [{ formula: '1d6', damageType: 'Especial' }],
   },
 
   // === CLASSES & SUB-ESCOLHAS ===
   'combatente-so-um-arranhao': {
     sourceKind: 'ability',
     name: 'Só um Arranhão',
-    description: 'Gasta Dados de Vida no início do turno para recuperar PV e recupera a reação.',
+    description:
+      'Gasta Dados de Vida no início do turno para recuperar PV e recupera a reação.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
@@ -341,10 +747,43 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     instantOnly: true,
     bonuses: [],
   },
+  'combatente-puro-musculo': {
+    sourceKind: 'talent',
+    name: 'Puro Músculo',
+    description:
+      'Recebe PV temporários iguais ao seu nível de Combatente ao rolar iniciativa ou descansar.',
+    duration: 'Instantânea',
+    epCost: 0,
+    instantOnly: true,
+    tempHpFromClassLevel: 'combatente',
+    bonuses: [],
+  },
+  'especialista-ataque-especializado': {
+    sourceKind: 'ability',
+    name: 'Ataque Especializado',
+    description:
+      '1×/turno em ataques com vantagem: adiciona seu dado de Ataque Especializado (1d6 a 1d12) ao dano.',
+    duration: 'Ataque com vantagem (1×/turno)',
+    epCost: 0,
+    bonuses: [],
+    bonusDamageDice: [{ formula: 'specialized_die', label: '+Dado Especializado' }],
+  },
+  'especialista-cambalhota': {
+    sourceKind: 'ability',
+    name: 'Cambalhota!',
+    description:
+      'Reação ao ser atingido: fica Caído e recebe resistência contra o dano do ataque.',
+    duration: 'Até levantar',
+    epCost: 0,
+    bonuses: [],
+    grantedConditionIds: ['caido'],
+    extraBadges: ['Resistência ao golpe disparador'],
+  },
   'esp-medidor-palavras': {
     sourceKind: 'ability',
     name: 'Medidor de Palavras',
-    description: 'Inspira aliado a 18 m para somar seu dado de Ataque Especializado num teste.',
+    description:
+      'Inspira aliado a 18 m para somar seu dado de Ataque Especializado num teste.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
@@ -353,25 +792,42 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'esp-rato-biblioteca': {
     sourceKind: 'ability',
     name: 'Rato de Biblioteca',
-    description: 'Soma seu dado de Ataque Especializado em teste de INT.',
-    duration: 'Instantânea',
+    description:
+      'Soma seu dado de Ataque Especializado no próximo teste de INT (exceto ataques).',
+    duration: 'Próximo teste de INT',
     epCost: 1,
-    instantOnly: true,
     bonuses: [],
+    consumeOnRoll: true,
+    rollBonuses: [
+      {
+        formula: 'specialized_die',
+        scope: { type: 'attributes', attributes: ['INT'] },
+        label: '+Dado Esp. em INT',
+      },
+    ],
   },
   'esp-sexto-sentido': {
     sourceKind: 'ability',
     name: 'Sexto Sentido',
-    description: 'Soma seu dado de Ataque Especializado em teste de SAB.',
-    duration: 'Instantânea',
+    description:
+      'Soma seu dado de Ataque Especializado no próximo teste de SAB (exceto ataques).',
+    duration: 'Próximo teste de SAB',
     epCost: 1,
-    instantOnly: true,
     bonuses: [],
+    consumeOnRoll: true,
+    rollBonuses: [
+      {
+        formula: 'specialized_die',
+        scope: { type: 'attributes', attributes: ['SAB'] },
+        label: '+Dado Esp. em SAB',
+      },
+    ],
   },
   'esp-unhas-dentes': {
     sourceKind: 'ability',
     name: 'Unhas e Dentes',
-    description: 'Soma seu dado de Ataque Especializado à Redução de Dano contra o ataque.',
+    description:
+      'Soma seu dado de Ataque Especializado à Redução de Dano contra o ataque.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
@@ -380,7 +836,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'ocultista-convergencia-estelar': {
     sourceKind: 'ability',
     name: 'Vislumbre Arcano / Convergência Estelar',
-    description: 'Recebe PE temporários iguais ao bônus de proficiência (dobro com Convergência Galáctica).',
+    description:
+      'Recebe PE temporários iguais ao bônus de proficiência (dobro com Convergência Galáctica).',
     duration: 'Instantânea',
     epCost: 0,
     instantOnly: true,
@@ -390,10 +847,28 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'ocultista-cadencia-magica': {
     sourceKind: 'talent',
     name: 'Cadência Mágica de Combate',
-    description: 'Usa atributo-chave de conjuração para ataque e dano de armas até o fim do turno.',
+    description:
+      'Usa seu atributo-chave de conjuração para ataque e dano de armas até o fim do turno.',
     duration: 'Até o fim do turno',
     epCost: 0,
     bonuses: [],
+    useSpellcastingAttrForWeapons: true,
+  },
+  'ocultista-mente-tranquila': {
+    sourceKind: 'talent',
+    name: 'Mente Tranquila (Concentração)',
+    description: 'Vantagem no próximo teste de CON para manter concentração.',
+    duration: 'Próximo teste de CON',
+    epCost: 0,
+    bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attributes', attributes: ['CON'] },
+        label: 'Vantagem: Concentração (CON)',
+      },
+    ],
   },
 
   // === TRILHAS ===
@@ -404,14 +879,39 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
+    extraBadges: ['Protótipo Magitec ativo'],
   },
   'malandro-init': {
     sourceKind: 'ability',
     name: 'Finta Maliciosa',
-    description: 'Deixa o alvo Desprotegido (físico) contra seus ataques.',
+    description:
+      'Deixa o alvo Desprotegido (físico) contra seus ataques: você realiza ataques contra ele com vantagem até o fim do turno.',
     duration: 'Até o fim do turno',
     epCost: 1,
     bonuses: [],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attacks' },
+        label: 'Vantagem: Ataques (alvo Desprotegido)',
+      },
+    ],
+  },
+  'malandro-finta-avantajada': {
+    sourceKind: 'talent',
+    name: 'Finta Avantajada',
+    description: 'Recebe vantagem no teste de CAR para realizar Finta Maliciosa.',
+    duration: 'Próximo teste de CAR',
+    epCost: 0,
+    bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attributes', attributes: ['CAR'] },
+        label: 'Vantagem: CAR (Finta Maliciosa)',
+      },
+    ],
   },
   'feras-init': {
     sourceKind: 'ability',
@@ -425,7 +925,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'ermos-init': {
     sourceKind: 'ability',
     name: 'Adaptabilidade Natural',
-    description: 'Transformação adaptativa ligada ao terreno escolhido pela cena. Com Trilha Avançada (Conexão Intrínseca), pode gastar +PE para receber +2 RD e/ou característica extra.',
+    description:
+      'Transformação adaptativa ligada ao terreno escolhido pela cena. Com Trilha Avançada (Conexão Intrínseca), pode gastar +PE para receber +2 RD e/ou característica extra.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
@@ -436,8 +937,11 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: '+2 de Redução de Dano física (Conexão Intrínseca)',
         nameSuffix: '+2 RD',
         extraEpCost: 1,
-        description: 'Transformação adaptativa ativa com +2 de Redução de Dano física pela cena.',
-        bonuses: [{ target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } }],
+        description:
+          'Transformação adaptativa ativa com +2 de Redução de Dano física pela cena.',
+        bonuses: [
+          { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } },
+        ],
         unlockRule: { requiredAdvancedPathId: 'protetor-dos-ermos' },
       },
       {
@@ -445,7 +949,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Característica adicional de terreno (Conexão Intrínseca)',
         nameSuffix: 'Característica Extra',
         extraEpCost: 2,
-        description: 'Transformação adaptativa ativa com uma característica adicional de terreno pela cena.',
+        description:
+          'Transformação adaptativa ativa com uma característica adicional de terreno pela cena.',
         unlockRule: { requiredAdvancedPathId: 'protetor-dos-ermos' },
       },
       {
@@ -453,8 +958,11 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: '+2 de Redução de Dano física e Característica adicional',
         nameSuffix: '+2 RD e Extra',
         extraEpCost: 3,
-        description: 'Transformação adaptativa completa: +2 de Redução de Dano física e característica extra pela cena.',
-        bonuses: [{ target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } }],
+        description:
+          'Transformação adaptativa completa: +2 de Redução de Dano física e característica extra pela cena.',
+        bonuses: [
+          { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } },
+        ],
         unlockRule: { requiredAdvancedPathId: 'protetor-dos-ermos' },
       },
     ],
@@ -462,48 +970,88 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'ermos-adv': {
     sourceKind: 'ability',
     name: 'Conexão Intrínseca (+2 RD)',
-    description: 'Modificação da Adaptabilidade Natural: recebe +2 de Redução de Dano física.',
+    description:
+      'Modificação da Adaptabilidade Natural: recebe +2 de Redução de Dano física.',
     duration: 'Uma cena',
     epCost: 1,
-    bonuses: [{ target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } }],
+    bonuses: [
+      { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } },
+    ],
   },
   'assassino-init': {
     sourceKind: 'ability',
-    name: 'Golpe Tóxico',
-    description: 'Imbui sua arma com toxinas em combate. Pode gastar +PE em modificações para aplicar incrementos tóxicos mais poderosos.',
+    name: 'Golpe Tóxico & Preparado Para Ação',
+    description:
+      'Imbui sua arma com toxinas em combate ou ativa Preparado Para Ação na abertura do combate.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
-    baseOptionLabel: 'Toxina base (arma imbuída)',
+    baseOptionLabel: 'Golpe Tóxico base (arma imbuída com toxina)',
     enhancements: [
+      {
+        id: 'assassino-preparado',
+        label: 'Preparado Para Ação (Vantagem em Iniciativa e ataques na 1ª rodada)',
+        nameSuffix: 'Preparado Para Ação',
+        extraEpCost: 0,
+        overrideEpCost: 0,
+        duration: '1ª rodada',
+        description:
+          'Age com vantagem na abertura do combate (Iniciativa e ataques na 1ª rodada).',
+        rollModifiers: [
+          {
+            mode: 'advantage',
+            scope: { type: 'initiative' },
+            label: 'Vantagem: Iniciativa',
+          },
+          {
+            mode: 'advantage',
+            scope: { type: 'attacks' },
+            label: 'Vantagem: Ataques (1ª rodada)',
+          },
+        ],
+      },
       {
         id: 'assassino-doloroso',
         label: 'Incremento Doloroso (+1d6 de dano adicional)',
         nameSuffix: 'Doloroso +1d6',
         extraEpCost: 1,
-        description: 'Arma imbuída com toxina Dolorosa: causa +1d6 de dano adicional.',
+        description:
+          'Arma imbuída com toxina Dolorosa: causa +1d6 de dano adicional.',
+        bonusDamageDice: [{ formula: '1d6', damageType: 'Venenoso' }],
       },
       {
         id: 'assassino-veneno-verdadeiro',
         label: 'Injeção Venenosa (aplica veneno persistente)',
         nameSuffix: 'Injeção Venenosa',
         extraEpCost: 1,
-        description: 'Arma imbuída com Injeção Venenosa: aplica veneno persistente no alvo.',
+        description:
+          'Arma imbuída com Injeção Venenosa: aplica veneno persistente no alvo.',
+        extraBadges: ['Aplica Envenenado'],
         unlockRule: { requiredTalentId: 'assassino-veneno-verdadeiro' },
       },
       {
         id: 'assassino-debilitante',
-        label: 'Incremento Debilitante (deixa alvo Desprotegido)',
+        label: 'Incremento Debilitante (deixa alvo Desprotegido → Vantagem em ataques)',
         nameSuffix: 'Debilitante',
         extraEpCost: 2,
-        description: 'Arma imbuída com toxina Debilitante: deixa o alvo Desprotegido.',
+        description:
+          'Arma imbuída com toxina Debilitante: deixa o alvo Desprotegido contra seus ataques.',
+        rollModifiers: [
+          {
+            mode: 'advantage',
+            scope: { type: 'attacks' },
+            label: 'Vantagem: Ataques (alvo Desprotegido)',
+          },
+        ],
       },
       {
         id: 'assassino-critico',
         label: 'Incremento Crítico / Enfraquecedor (Trilha Avançada)',
         nameSuffix: 'Avançado',
         extraEpCost: 3,
-        description: 'Toxina avançada com incremento Crítico ou Enfraquecedor ativa na arma.',
+        description:
+          'Toxina avançada com incremento Crítico ou Enfraquecedor ativa na arma.',
+        extraBadges: ['Toxina Avançada'],
         unlockRule: { requiredAdvancedPathId: 'assassino' },
       },
     ],
@@ -511,7 +1059,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'comandante-init': {
     sourceKind: 'ability',
     name: 'Comandante de Campo',
-    description: 'Concede movimento, ataque ou uso de item como reação a um aliado em 9 m. Talentos e Trilha Avançada liberam comandos aprimorados.',
+    description:
+      'Concede movimento, ataque ou uso de item como reação a um aliado em 9 m. Talentos e Trilha Avançada liberam comandos aprimorados.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
@@ -523,7 +1072,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Aliados Combativos (concede bônus em testes de ataque)',
         nameSuffix: 'Aliados Combativos',
         extraEpCost: 1,
-        description: 'Comando aprimorado: concede bônus em testes de ataque ao aliado.',
+        description:
+          'Comando aprimorado: concede bônus em testes de ataque ao aliado.',
         unlockRule: { requiredTalentId: 'comandante-aliados-combativos' },
       },
       {
@@ -531,7 +1081,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Aliados Protegidos (aumenta Redução de Dano do aliado)',
         nameSuffix: 'Aliados Protegidos',
         extraEpCost: 2,
-        description: 'Comando aprimorado: aumenta a Redução de Dano do aliado.',
+        description:
+          'Comando aprimorado: aumenta a Redução de Dano do aliado.',
         unlockRule: { requiredTalentId: 'comandante-aliados-protegidos' },
       },
       {
@@ -539,7 +1090,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Uso Avançado / Movimento Total (General da Tática)',
         nameSuffix: 'Uso Avançado',
         extraEpCost: 2,
-        description: 'Comando avançado de General da Tática (movimento total ou uso avançado).',
+        description:
+          'Comando avançado de General da Tática (movimento total ou uso avançado).',
         unlockRule: { requiredAdvancedPathId: 'comandante' },
       },
       {
@@ -547,7 +1099,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Ataque Avançado (General da Tática)',
         nameSuffix: 'Ataque Avançado',
         extraEpCost: 3,
-        description: 'Comando avançado de General da Tática: aliado realiza ataque avançado como reação.',
+        description:
+          'Comando avançado de General da Tática: aliado realiza ataque avançado como reação.',
         unlockRule: { requiredAdvancedPathId: 'comandante' },
       },
     ],
@@ -555,7 +1108,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'koi-init': {
     sourceKind: 'ability',
     name: 'Estado de Fluidez',
-    description: 'Entra em Estado de Fluidez pela cena, habilitando suas Técnicas Secretas da Carpa. Com Trilha Avançada (Guarda Koi de Honra), pode gastar +1 PE para fortalecer defesa e ataque.',
+    description:
+      'Entra em Estado de Fluidez pela cena, habilitando suas Técnicas Secretas da Carpa. Com Trilha Avançada (Guarda Koi de Honra), pode gastar +1 PE para fortalecer defesa e ataque.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
@@ -566,9 +1120,13 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Guarda Koi de Honra (+1 Proteções físicas e +1 Ataque com armas)',
         nameSuffix: 'Guarda de Honra',
         extraEpCost: 1,
-        description: 'Estado de Fluidez aprimorado pela Guarda Koi de Honra: +1 em Proteções físicas e +1 em ataques com armas pela cena.',
+        description:
+          'Estado de Fluidez aprimorado pela Guarda Koi de Honra: +1 em Proteções físicas e +1 em ataques com armas pela cena.',
         bonuses: [
-          { target: { type: 'PhysicalProtections' }, modifier: { type: 'Fixed', value: 1 } },
+          {
+            target: { type: 'PhysicalProtections' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
           { target: { type: 'WeaponAttack' }, modifier: { type: 'Fixed', value: 1 } },
         ],
         unlockRule: { requiredAdvancedPathId: 'guerreiro-koi' },
@@ -578,10 +1136,13 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'mestre-armas-init': {
     sourceKind: 'ability',
     name: 'Ativações de Descritor',
-    description: 'Ativa uma propriedade tática do descritor da sua arma. Com Maestria Bélica (Trilha Avançada), pode combinar ativações.',
+    description:
+      'Ativa uma propriedade tática do descritor da sua arma. Com Maestria Bélica (Trilha Avançada), pode combinar ativações.',
     duration: 'Até o fim do turno',
     epCost: 1,
-    bonuses: [{ target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 3 } }],
+    bonuses: [
+      { target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 3 } },
+    ],
     baseOptionLabel: 'Arma Leve (+3 m de deslocamento até o fim do turno)',
     enhancements: [
       {
@@ -591,21 +1152,25 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         extraEpCost: 0,
         replaceBonuses: true,
         bonuses: [],
-        description: 'Ativação de descritor ativa: impõe -2 na Proteção do alvo.',
+        extraBadges: ['-2 Proteção no alvo'],
+        description:
+          'Ativação de descritor ativa: impõe -2 na Proteção do alvo.',
       },
       {
         id: 'mestre-armas-dano',
         label: 'Arma Pesada (+1 dado de dano) ou Versátil (+1d6)',
         nameSuffix: 'Dano Extra',
         extraEpCost: 0,
-        instantOnly: true,
         replaceBonuses: true,
         bonuses: [],
-        description: 'Ativação de descritor de impacto: +1 dado de dano (Pesada) ou +1d6 (Versátil).',
+        bonusDamageDice: [{ formula: '1d6', label: '+1d6 (Descritor)' }],
+        description:
+          'Ativação de descritor de impacto: +1 dado de dano (Pesada) ou +1d6 (Versátil).',
       },
       {
         id: 'mestre-armas-combinada',
-        label: 'Maestria Bélica: Ativação Combinada (+3 m deslocamento e +1 Ataque)',
+        label:
+          'Maestria Bélica: Ativação Combinada (+3 m deslocamento e +1 Ataque)',
         nameSuffix: 'Combinada',
         extraEpCost: 1,
         replaceBonuses: true,
@@ -613,7 +1178,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
           { target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 3 } },
           { target: { type: 'WeaponAttack' }, modifier: { type: 'Fixed', value: 1 } },
         ],
-        description: 'Maestria Bélica (Trilha Avançada): combina ativações de descritores (+3 m deslocamento e +1 em ataques com armas).',
+        description:
+          'Maestria Bélica (Trilha Avançada): combina ativações de descritores (+3 m deslocamento e +1 em ataques com armas).',
         unlockRule: { requiredAdvancedPathId: 'mestre-das-armas' },
       },
     ],
@@ -646,11 +1212,128 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     baseOptionLabel: 'Aura Divina base (3 m pela cena)',
     enhancements: [
       {
+        id: 'devoto-aura-mare',
+        label: 'Aura d’A Maré (+1,5 m de deslocamento para aliados na Aura)',
+        nameSuffix: 'A Maré',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Maré ativa: você e aliados em 3 m ganham +1,5 m de deslocamento.',
+        bonuses: [
+          { target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 1.5 } },
+        ],
+        unlockRule: { requiredDeityId: 'mare' },
+      },
+      {
+        id: 'devoto-aura-ordem',
+        label: 'Aura d’A Ordem (+1 de Redução de Dano para aliados na Aura)',
+        nameSuffix: 'A Ordem',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Ordem ativa: você e aliados em 3 m recebem +1 de Redução de Dano.',
+        bonuses: [
+          { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 1 } },
+        ],
+        unlockRule: { requiredDeityId: 'ordem' },
+      },
+      {
+        id: 'devoto-aura-terra',
+        label: 'Aura d’A Terra (+1 em Proteções físicas na Aura)',
+        nameSuffix: 'A Terra',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Terra ativa: você e aliados em 3 m recebem +1 em todas as Proteções físicas.',
+        bonuses: [
+          {
+            target: { type: 'PhysicalProtections' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+        unlockRule: { requiredDeityId: 'terra' },
+      },
+      {
+        id: 'devoto-aura-vida',
+        label: 'Aura d’A Vida (Resistência a Necrótico e Radiante na Aura)',
+        nameSuffix: 'A Vida',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Vida ativa: você e aliados em 3 m recebem resistência a dano Necrótico e Radiante.',
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Necrótico' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+          {
+            target: { type: 'DamageResistance', damageType: 'Radiante' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+        unlockRule: { requiredDeityId: 'vida' },
+      },
+      {
+        id: 'devoto-aura-monitor',
+        label: 'Aura d’O Monitor (Resistência Elemental na Aura)',
+        nameSuffix: 'O Monitor',
+        extraEpCost: 2,
+        description:
+          'Aura Divina d’O Monitor ativa: você e aliados em 3 m recebem resistência a dano elemental (Ácido, Elétrico, Gélido e Ígneo).',
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Ácido' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+          {
+            target: { type: 'DamageResistance', damageType: 'Elétrico' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+          {
+            target: { type: 'DamageResistance', damageType: 'Gélido' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+          {
+            target: { type: 'DamageResistance', damageType: 'Ígneo' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+        unlockRule: { requiredDeityId: 'monitor' },
+      },
+      {
+        id: 'devoto-aura-caridade',
+        label: 'Aura d’A Caridade (+1d6 PV em curas na Aura)',
+        nameSuffix: 'A Caridade',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Caridade ativa: aliados recuperam +1d6 PV sempre que forem alvo de CURA.',
+        extraBadges: ['+1d6 PV em Curas'],
+        unlockRule: { requiredDeityId: 'caridade' },
+      },
+      {
+        id: 'devoto-aura-furia',
+        label: 'Aura d’A Fúria (Ignora resistência e imunidade a Ígneo)',
+        nameSuffix: 'A Fúria',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Fúria ativa: aliados ignoram resistência e imunidade a dano Ígneo.',
+        extraBadges: ['Ignora Resist./Imun. Ígneo'],
+        unlockRule: { requiredDeityId: 'furia' },
+      },
+      {
+        id: 'devoto-aura-sorte',
+        label: 'Aura d’A Sorte (Dado de Catarse adicional)',
+        nameSuffix: 'A Sorte',
+        extraEpCost: 1,
+        description:
+          'Aura Divina d’A Sorte ativa: aliados na Aura jogam um dado de catarse adicional e escolhem o resultado.',
+        extraBadges: ['Catarse com 2d6 (melhor)'],
+        unlockRule: { requiredDeityId: 'sorte' },
+      },
+      {
         id: 'devoto-golpe',
-        label: 'Aura Divina + Golpe Divino (+1d6 dano radiante/divino no acerto)',
+        label: 'Aura Divina + Golpe Divino (+1d6 dano Radiante no acerto)',
         nameSuffix: 'Golpe Divino',
         extraEpCost: 1,
-        description: 'Aura Divina de 3 m ativa com Golpe Divino (+1d6 dano radiante/divino).',
+        description:
+          'Aura Divina de 3 m ativa com Golpe Divino (+1d6 dano Radiante).',
+        bonusDamageDice: [{ formula: '1d6', damageType: 'Radiante' }],
         unlockRule: { requiredTalentId: 'devoto-golpe-divino' },
       },
     ],
@@ -658,7 +1341,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'elementalista-init': {
     sourceKind: 'ability',
     name: 'Afinidade Elemental',
-    description: 'Canalização elemental ativa pela cena (aura 3 m / empoderamento elemental).',
+    description:
+      'Canalização elemental ativa pela cena (aura 3 m / empoderamento elemental).',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
@@ -669,7 +1353,10 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Frenesi Elemental (+1d6 dano elemental e aplica Marcado +1)',
         nameSuffix: 'Frenesi Elemental',
         extraEpCost: 1,
-        description: 'Afinidade Elemental em Frenesi: +1d6 de dano elemental e aplica Marcado +1.',
+        description:
+          'Afinidade Elemental em Frenesi: +1d6 de dano elemental e aplica Marcado +1.',
+        bonusDamageDice: [{ formula: '1d6', label: '+1d6 Elemental' }],
+        extraBadges: ['Aplica Marcado +1'],
         unlockRule: { requiredTalentId: 'elementalista-frenesi' },
       },
       {
@@ -677,7 +1364,9 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Mestre do Elemento (arma/manobra elemental invocada)',
         nameSuffix: 'Mestre do Elemento',
         extraEpCost: 1,
-        description: 'Afinidade Elemental avançada com arma ou manobra elemental invocada pela cena.',
+        description:
+          'Afinidade Elemental avançada com arma ou manobra elemental invocada pela cena.',
+        extraBadges: ['Arma Elemental Invocada'],
         unlockRule: { requiredAdvancedPathId: 'elementalista' },
       },
     ],
@@ -685,10 +1374,21 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'herdeiro-init': {
     sourceKind: 'ability',
     name: 'Empoderamento de Linhagem',
-    description: 'Empodera seus ataques e habilidades com seu atributo-chave de linhagem.',
+    description:
+      'Empodera seus ataques e habilidades com seu atributo-chave de linhagem.',
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
+    extraBadges: ['Linhagem Empoderada'],
+  },
+  'herdeiro-imitacao': {
+    sourceKind: 'talent',
+    name: 'Imitação Ancestral',
+    description: 'Reação: impõe desvantagem a um ataque contra você (Protegido).',
+    duration: 'Próximo ataque sofrido',
+    epCost: 0,
+    bonuses: [],
+    grantedConditionIds: ['protegido'],
   },
   'necromante-init': {
     sourceKind: 'ability',
@@ -697,22 +1397,88 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     duration: 'Uma cena',
     epCost: 1,
     bonuses: [],
+    extraBadges: ['Reanimado ativo'],
+  },
+  'necromante-protecao-ossea': {
+    sourceKind: 'talent',
+    name: 'Proteção Óssea',
+    description: 'Consome Reanimado para erguer barreira óssea defensiva.',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    grantedConditionIds: ['protegido'],
+  },
+  'pactuado-marcado': {
+    sourceKind: 'talent',
+    name: 'Marcado pelo Pacto',
+    description: 'Marca um alvo em 9 m ampliando seus ataques contra ele.',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    extraBadges: ['Alvo Marcado pelo Pacto'],
+  },
+
+  // === BUFFS RECEBIDOS DE ALIADOS (Habilidades de outros personagens) ===
+  'ally-medidor-palavras': {
+    sourceKind: 'ability',
+    name: 'Medidor de Palavras (Aliado)',
+    description:
+      'Inspirado por um Especialista aliado: soma 1d6 no próximo teste de atributo.',
+    duration: 'Próximo teste',
+    epCost: 0,
+    bonuses: [],
+    grantedConditionIds: ['inspirado'],
+    consumeOnRoll: true,
+    rollBonuses: [
+      {
+        formula: '1d6',
+        scope: { type: 'all_tests' },
+        label: '+1d6 em teste',
+      },
+    ],
+  },
+  'ally-comandante-combativos': {
+    sourceKind: 'ability',
+    name: 'Aliados Combativos (Comandante)',
+    description:
+      'Sob comando tático de um Comandante: recebe +2 em testes de ataque.',
+    duration: 'Até o fim do turno',
+    epCost: 0,
+    bonuses: [
+      { target: { type: 'WeaponAttack' }, modifier: { type: 'Fixed', value: 2 } },
+      { target: { type: 'SpellAttack' }, modifier: { type: 'Fixed', value: 2 } },
+    ],
+  },
+  'ally-comandante-protegidos': {
+    sourceKind: 'ability',
+    name: 'Aliados Protegidos (Comandante)',
+    description:
+      'Sob comando tático de um Comandante: recebe +2 de Redução de Dano física.',
+    duration: 'Até o próximo turno',
+    epCost: 0,
+    bonuses: [
+      { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } },
+    ],
   },
 
   // === MAGIAS COM EFEITOS TEMPORÁRIOS ===
   'escudo-arcano': {
     sourceKind: 'spell',
     name: 'Escudo Arcano',
-    description: 'Um escudo de energia se materializa: +2 em todas as Proteções até o final do turno.',
+    description:
+      'Um escudo de energia se materializa: +2 em todas as Proteções até o final do turno.',
     duration: 'Até o final do turno',
     epCost: 1,
     isArcaneSpell: true,
-    bonuses: [{ target: { type: 'AllProtections' }, modifier: { type: 'Fixed', value: 2 } }],
+    bonuses: [
+      { target: { type: 'AllProtections' }, modifier: { type: 'Fixed', value: 2 } },
+    ],
   },
   'pele-casca': {
     sourceKind: 'spell',
     name: 'Pele-Casca',
-    description: 'As Proteções físicas (FOR, DES, CON) não podem ser menores do que 16.',
+    description:
+      'As Proteções físicas (FOR, DES, CON) não podem ser menores do que 16.',
     duration: 'Cena (concentração)',
     epCost: 2,
     isArcaneSpell: true,
@@ -722,27 +1488,37 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'velocidade-de-enoch': {
     sourceKind: 'spell',
     name: 'Velocidade de Enoch',
-    description: 'Deslocamento dobrado, +2 em Proteções físicas e uma ação bônus adicional por turno. Com +2 PE, concede uma ação padrão adicional em vez de ação bônus.',
+    description:
+      'Deslocamento dobrado, +2 em Proteções físicas e uma ação bônus adicional por turno. Com +2 PE, concede uma ação padrão adicional em vez de ação bônus.',
     duration: 'Uma cena',
     epCost: 3,
     isArcaneSpell: true,
-    bonuses: [{ target: { type: 'PhysicalProtections' }, modifier: { type: 'Fixed', value: 2 } }],
+    bonuses: [
+      {
+        target: { type: 'PhysicalProtections' },
+        modifier: { type: 'Fixed', value: 2 },
+      },
+    ],
     displacementMultiplier: 2,
-    baseOptionLabel: 'Deslocamento ×2, +2 Proteções físicas e +1 Ação Bônus por turno',
+    baseOptionLabel:
+      'Deslocamento ×2, +2 Proteções físicas e +1 Ação Bônus por turno',
     enhancements: [
       {
         id: 'enoch-acao-padrao',
-        label: 'Deslocamento ×2, +2 Proteções físicas e +1 Ação Padrão adicional (+2 PE)',
+        label:
+          'Deslocamento ×2, +2 Proteções físicas e +1 Ação Padrão adicional (+2 PE)',
         nameSuffix: 'Ação Padrão',
         extraEpCost: 2,
-        description: 'Deslocamento dobrado, +2 em Proteções físicas e recebe uma Ação Padrão adicional em cada turno.',
+        description:
+          'Deslocamento dobrado, +2 em Proteções físicas e recebe uma Ação Padrão adicional em cada turno.',
       },
     ],
   },
   'aspecto-aracnoide': {
     sourceKind: 'spell',
     name: 'Aspecto Aracnoide',
-    description: 'Recebe deslocamento de escalada igual ao deslocamento terrestre e habilidades de teia.',
+    description:
+      'Recebe deslocamento de escalada igual ao deslocamento terrestre e habilidades de teia.',
     duration: 'Uma cena',
     epCost: 3,
     isArcaneSpell: true,
@@ -752,7 +1528,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'invisibilidade-da-testemunha': {
     sourceKind: 'spell',
     name: 'Invisibilidade da Testemunha',
-    description: 'Fica Invisível pela cena (encerra ao atacar ou conjurar). Pode gastar +PE para afetar mais criaturas ou remover a restrição de ataque.',
+    description:
+      'Fica Invisível pela cena (Protegido e vantagem em ataques; encerra ao atacar ou conjurar). Pode gastar +PE para afetar mais criaturas ou remover a restrição de ataque.',
     duration: 'Uma cena',
     epCost: 3,
     isArcaneSpell: true,
@@ -765,14 +1542,17 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Afeta +1 criatura adicional (+1 PE)',
         nameSuffix: '+1 Alvo',
         extraEpCost: 1,
-        description: 'Invisível pela cena afetando uma criatura adicional (encerra ao atacar ou conjurar).',
+        description:
+          'Invisível pela cena afetando uma criatura adicional (encerra ao atacar ou conjurar).',
       },
       {
         id: 'invis-superior',
-        label: 'Invisibilidade Superior — não encerra ao atacar ou conjurar (+3 PE)',
+        label:
+          'Invisibilidade Superior — não encerra ao atacar ou conjurar (+3 PE)',
         nameSuffix: 'Superior',
         extraEpCost: 3,
-        description: 'Fica Invisível pela cena inteira sem encerrar ao realizar ataques ou conjurar magias.',
+        description:
+          'Fica Invisível pela cena inteira sem encerrar ao realizar ataques ou conjurar magias.',
       },
     ],
   },
@@ -788,7 +1568,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'seraph-da-guarda': {
     sourceKind: 'spell',
     name: 'Seraph da Guarda',
-    description: 'Enquanto o Seraph estiver adjacente, você fica Protegido (físico).',
+    description:
+      'Enquanto o Seraph estiver adjacente, você fica Protegido (físico).',
     duration: 'Uma cena',
     epCost: 2,
     isArcaneSpell: true,
@@ -798,27 +1579,42 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'inspiracao-heroica': {
     sourceKind: 'spell',
     name: 'Inspiração Heroica',
-    description: 'Fica Inspirado: pode somar 1d4 em um teste ou em uma Proteção contra um ataque. Com +2 PE, o dado aumenta para 1d6.',
+    description:
+      'Fica Inspirado: soma 1d4 no próximo teste de atributo/morte ou em uma Proteção atacada. Com +2 PE, o dado aumenta para 1d6.',
     duration: 'Uma cena',
     epCost: 2,
     isArcaneSpell: true,
     bonuses: [],
     grantedConditionIds: ['inspirado'],
-    baseOptionLabel: 'Inspirado (dado 1d4 para teste ou Proteção)',
+    consumeOnRoll: true,
+    rollBonuses: [
+      { formula: '1d4', scope: { type: 'all_tests' }, label: '+1d4 em teste' },
+    ],
+    baseOptionLabel: 'Inspirado (dado +1d4 para teste ou Proteção)',
     enhancements: [
       {
         id: 'inspiracao-1d6',
-        label: 'Inspirado Aprimorado (dado 1d6 para teste ou Proteção) (+2 PE)',
+        label: 'Inspirado Aprimorado (dado +1d6 para teste ou Proteção) (+2 PE)',
         nameSuffix: '1d6',
         extraEpCost: 2,
-        description: 'Fica Inspirado: pode somar 1d6 em um teste de atributo, morte ou em uma Proteção atacada.',
+        replaceRollBonuses: true,
+        rollBonuses: [
+          {
+            formula: '1d6',
+            scope: { type: 'all_tests' },
+            label: '+1d6 em teste',
+          },
+        ],
+        description:
+          'Fica Inspirado: soma 1d6 no próximo teste de atributo, morte ou em uma Proteção atacada.',
       },
     ],
   },
   'drenar-fortitude': {
     sourceKind: 'spell',
     name: 'Drenar Fortitude',
-    description: 'Concede 5 pontos de vida temporários (1× por descanso por criatura).',
+    description:
+      'Concede 5 pontos de vida temporários (1× por descanso por criatura).',
     duration: 'Instantânea',
     epCost: 0,
     instantOnly: true,
@@ -828,20 +1624,34 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   escuridao: {
     sourceKind: 'spell',
     name: 'Escuridão',
-    description: 'Recebe vantagem em testes de DES relacionados à Furtividade pela duração da magia.',
+    description:
+      'Recebe vantagem em testes de DES relacionados à Furtividade pela duração da magia.',
     duration: 'Uma cena',
     epCost: 1,
     isArcaneSpell: true,
     bonuses: [],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: {
+          type: 'skills',
+          skillIds: ['furtividade'],
+          attribute: 'DES',
+        },
+        label: 'Vantagem: DES (Furtividade)',
+      },
+    ],
   },
   'reflexos-de-thyesba': {
     sourceKind: 'spell',
     name: 'Reflexos de Thyesba',
-    description: 'Os próximos 2 ataques contra você são realizados com desvantagem. Pode gastar +2 PE (repetível) para aumentar a quantidade de ataques.',
+    description:
+      'Os próximos 2 ataques contra você são realizados com desvantagem (Protegido). Pode gastar +2 PE (repetível) para aumentar a quantidade de ataques.',
     duration: 'Uma cena',
     epCost: 2,
     isArcaneSpell: true,
     bonuses: [],
+    grantedConditionIds: ['protegido'],
     baseOptionLabel: 'Próximos 2 ataques contra você têm desvantagem',
     enhancements: [
       {
@@ -849,25 +1659,29 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Próximos 3 ataques contra você têm desvantagem (+2 PE)',
         nameSuffix: '3 ataques',
         extraEpCost: 2,
-        description: 'Os próximos 3 ataques contra você são realizados com desvantagem.',
+        description:
+          'Os próximos 3 ataques contra você são realizados com desvantagem.',
       },
       {
         id: 'reflexos-4',
         label: 'Próximos 4 ataques contra você têm desvantagem (+4 PE)',
         nameSuffix: '4 ataques',
         extraEpCost: 4,
-        description: 'Os próximos 4 ataques contra você são realizados com desvantagem.',
+        description:
+          'Os próximos 4 ataques contra você são realizados com desvantagem.',
       },
     ],
   },
   'arma-elemental': {
     sourceKind: 'spell',
     name: 'Arma Elemental',
-    description: 'Arma recebe descritores MÁGICO e ELEMENTAL e causa +1d4 de dano elemental. Com +2 PE, o dano adicional muda para +1d6.',
+    description:
+      'Arma recebe descritores MÁGICO e ELEMENTAL e causa +1d4 de dano elemental. Com +2 PE, o dano adicional muda para +1d6.',
     duration: 'Cena (concentração)',
     epCost: 2,
     isArcaneSpell: true,
     bonuses: [],
+    bonusDamageDice: [{ formula: '1d4', label: '+1d4 Elemental' }],
     baseOptionLabel: 'Arma MÁGICO/ELEMENTAL (+1d4 de dano elemental)',
     enhancements: [
       {
@@ -875,28 +1689,69 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         label: 'Arma MÁGICO/ELEMENTAL (+1d6 de dano elemental) (+2 PE)',
         nameSuffix: '+1d6',
         extraEpCost: 2,
-        description: 'Arma recebe descritores MÁGICO e ELEMENTAL e causa +1d6 de dano elemental adicional.',
+        replaceBonusDamageDice: true,
+        bonusDamageDice: [{ formula: '1d6', label: '+1d6 Elemental' }],
+        description:
+          'Arma recebe descritores MÁGICO e ELEMENTAL e causa +1d6 de dano elemental adicional.',
+      },
+    ],
+  },
+  'po-ruidoso-catalisado': {
+    sourceKind: 'spell',
+    name: 'Pó Ruidoso Catalisado',
+    description:
+      'Ao acertar ataque com a arma encantada, detona o pó causando +2d6 de dano Sônico/Trovejante adicional (+1d6 por +1 PE).',
+    duration: 'Uma cena',
+    epCost: 3,
+    isArcaneSpell: true,
+    bonuses: [],
+    bonusDamageDice: [{ formula: '2d6', damageType: 'Sônico' }],
+    baseOptionLabel: 'Detonação base (+2d6 de dano Sônico)',
+    enhancements: [
+      {
+        id: 'po-ruidoso-3d6',
+        label: 'Detonação ampliada (+3d6 de dano Sônico) (+1 PE)',
+        nameSuffix: '+3d6',
+        extraEpCost: 1,
+        replaceBonusDamageDice: true,
+        bonusDamageDice: [{ formula: '3d6', damageType: 'Sônico' }],
+        description: 'Arma carregada com Pó Ruidoso Catalisado (+3d6 de dano Sônico).',
+      },
+      {
+        id: 'po-ruidoso-4d6',
+        label: 'Detonação máxima (+4d6 de dano Sônico) (+2 PE)',
+        nameSuffix: '+4d6',
+        extraEpCost: 2,
+        replaceBonusDamageDice: true,
+        bonusDamageDice: [{ formula: '4d6', damageType: 'Sônico' }],
+        description: 'Arma carregada com Pó Ruidoso Catalisado (+4d6 de dano Sônico).',
       },
     ],
   },
   'silencio-sepulcral': {
     sourceKind: 'spell',
     name: 'Silêncio Sepulcral',
-    description: 'Zona de silêncio absoluto impedindo comunicação, descritor VOZ e componentes verbais. Com +1 PE, concede Imunidade a dano Sônico/Trovejante na área.',
+    description:
+      'Zona de silêncio absoluto impedindo comunicação, descritor VOZ e componentes verbais. Com +1 PE, concede Imunidade a dano Sônico/Trovejante na área.',
     duration: 'Uma cena (concentração)',
     epCost: 2,
     isArcaneSpell: true,
     bonuses: [],
-    baseOptionLabel: 'Zona de silêncio absoluto (sem VOZ / componentes verbais)',
+    baseOptionLabel:
+      'Zona de silêncio absoluto (sem VOZ / componentes verbais)',
     enhancements: [
       {
         id: 'silencio-imune-sonico',
         label: 'Zona de silêncio + Imunidade a dano Sônico (+1 PE)',
         nameSuffix: 'Imune Sônico',
         extraEpCost: 1,
-        description: 'Zona de silêncio absoluto e imunidade a dano Sônico/Trovejante.',
+        description:
+          'Zona de silêncio absoluto e imunidade a dano Sônico/Trovejante.',
         bonuses: [
-          { target: { type: 'DamageImmunity', damageType: 'Sônico' }, modifier: { type: 'Fixed', value: 1 } },
+          {
+            target: { type: 'DamageImmunity', damageType: 'Sônico' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
         ],
       },
     ],
@@ -904,7 +1759,8 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
   'armamento-espectral': {
     sourceKind: 'spell',
     name: 'Armamento Espectral',
-    description: 'Cria uma arma espectral flutuante (ação bônus para Golpe Espectral). Com +1 PE, não exige concentração.',
+    description:
+      'Cria uma arma espectral flutuante (ação bônus para Golpe Espectral). Com +1 PE, não exige concentração.',
     duration: 'Uma cena (concentração)',
     epCost: 2,
     isArcaneSpell: true,
@@ -917,42 +1773,91 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
         nameSuffix: 'Sem Concentração',
         extraEpCost: 1,
         duration: 'Uma cena',
-        description: 'Cria uma arma espectral flutuante pela cena sem exigir concentração.',
+        description:
+          'Cria uma arma espectral flutuante pela cena sem exigir concentração.',
       },
     ],
   },
   orientacao: {
     sourceKind: 'spell',
     name: 'Orientação',
-    description: 'Pode jogar 1d4 e somar a um teste de atributo antes do fim da cena.',
+    description:
+      'Soma +1d4 no próximo teste de atributo antes do fim da cena (encerra após usar).',
     duration: 'Uma cena',
     epCost: 0,
     bonuses: [],
+    consumeOnRoll: true,
+    rollBonuses: [
+      { formula: '1d4', scope: { type: 'all_tests' }, label: '+1d4 em teste' },
+    ],
   },
   'resistencia-de-ruedim': {
     sourceKind: 'spell',
     name: 'Resistência de Ruedim',
-    description: 'Pode jogar 1d4 e subtrair de um ataque sofrido antes do fim da cena.',
+    description:
+      'Pode jogar 1d4 e subtrair de um ataque sofrido antes do fim da cena.',
     duration: 'Uma cena',
     epCost: 0,
     bonuses: [],
+    extraBadges: ['-1d4 em 1 ataque sofrido'],
   },
   'sorriso-de-sa-al': {
     sourceKind: 'spell',
     name: 'Sorriso de Sa’Al',
-    description: 'Recebe vantagem no próximo teste de CAR.',
+    description:
+      'Recebe vantagem no próximo teste de CAR (ou em todos os testes de CAR até falhar gastando +1 PC).',
     duration: 'Uma cena',
     epCost: 0,
     bonuses: [],
+    consumeOnRoll: true,
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attributes', attributes: ['CAR'] },
+        label: 'Vantagem: CAR',
+      },
+    ],
+    baseOptionLabel: 'Vantagem no próximo teste de CAR (consome ao rolar)',
+    enhancements: [
+      {
+        id: 'sorriso-continuo',
+        label:
+          'Modificação +1 PC: Vantagem em todos os testes de CAR (até falhar)',
+        nameSuffix: 'Contínuo',
+        extraEpCost: 0,
+        consumeOnRoll: false,
+        description:
+          'Recebe vantagem em todos os testes de CAR pela cena (encerra ao falhar em um teste de CAR).',
+      },
+    ],
+  },
+  'transmutar-em-arma': {
+    sourceKind: 'spell',
+    name: 'Transmutar em Arma',
+    description:
+      'Transforma madeira ou metal em arma simples (até 1d6). Permite usar seu atributo-chave de conjuração em ataque e dano de armas pela cena.',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    useSpellcastingAttrForWeapons: true,
   },
   compreensao: {
     sourceKind: 'spell',
     name: 'Compreensão',
-    description: 'Entende qualquer idioma escrito/falado e tem vantagem em INT para interpretar informações.',
+    description:
+      'Entende qualquer idioma escrito/falado e tem vantagem em todos os testes de INT para interpretar informações.',
     duration: 'Uma cena',
     epCost: 1,
     isArcaneSpell: true,
     bonuses: [],
+    rollModifiers: [
+      {
+        mode: 'advantage',
+        scope: { type: 'attributes', attributes: ['INT'] },
+        label: 'Vantagem: Testes de INT',
+      },
+    ],
+    extraBadges: ['Entende todos os idiomas'],
   },
   'forca-anuro': {
     sourceKind: 'spell',
@@ -962,6 +1867,7 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     epCost: 1,
     isArcaneSpell: true,
     bonuses: [],
+    extraBadges: ['Salto ×3'],
   },
   'detectar-magia': {
     sourceKind: 'spell',
@@ -971,15 +1877,123 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     epCost: 2,
     isArcaneSpell: true,
     bonuses: [],
+    extraBadges: ['Vê auras mágicas (9 m)'],
+  },
+  'manifestar-familiar': {
+    sourceKind: 'spell',
+    name: 'Manifestar Familiar',
+    description:
+      'Invoca um familiar (Bruto, Defensor ou Viajante) comandado com ação bônus.',
+    duration: 'Uma cena',
+    epCost: 2,
+    isArcaneSpell: true,
+    bonuses: [],
+    baseOptionLabel: 'Familiar Bruto ou Viajante ativo',
+    enhancements: [
+      {
+        id: 'familiar-defensor',
+        label: 'Familiar Defensor (concede +5 PV temporários)',
+        nameSuffix: 'Defensor',
+        extraEpCost: 0,
+        tempHpGranted: 5,
+        description:
+          'Familiar Defensor ativo: protege você e aliados adjacentes (+5 PV temporários).',
+        extraBadges: ['+5 PV temp (Defensor)'],
+      },
+    ],
+  },
+  'queda-suave': {
+    sourceKind: 'spell',
+    name: 'Queda Suave',
+    description: 'Criaturas afetadas não sofrem dano de queda.',
+    duration: 'Até o final da queda',
+    epCost: 2,
+    isArcaneSpell: true,
+    bonuses: [],
+    extraBadges: ['Imune a dano de queda'],
   },
   'pele-de-urodelo': {
     sourceKind: 'spell',
     name: 'Pele de Urodelo',
-    description: 'Pele protegida por pintinhas mágicas que ampliam resistência contra dano elemental.',
+    description:
+      'Pele protegida por pintinhas mágicas que concedem resistência contra dano elemental pela cena.',
     duration: 'Uma cena',
     epCost: 4,
     isArcaneSpell: true,
-    bonuses: [],
+    bonuses: [
+      {
+        target: { type: 'DamageResistance', damageType: 'Ácido' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+      {
+        target: { type: 'DamageResistance', damageType: 'Elétrico' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+      {
+        target: { type: 'DamageResistance', damageType: 'Gélido' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+      {
+        target: { type: 'DamageResistance', damageType: 'Ígneo' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+    ],
+    baseOptionLabel:
+      'Resistência a dano Elemental (Ácido, Elétrico, Gélido e Ígneo)',
+    enhancements: [
+      {
+        id: 'urodelo-acido',
+        label: 'Apenas Resistência a Ácido',
+        nameSuffix: 'Ácido',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Ácido' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+      {
+        id: 'urodelo-eletrico',
+        label: 'Apenas Resistência a Elétrico',
+        nameSuffix: 'Elétrico',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Elétrico' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+      {
+        id: 'urodelo-gelido',
+        label: 'Apenas Resistência a Gélido',
+        nameSuffix: 'Gélido',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Gélido' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+      {
+        id: 'urodelo-igneo',
+        label: 'Apenas Resistência a Ígneo',
+        nameSuffix: 'Ígneo',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'DamageResistance', damageType: 'Ígneo' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+        ],
+      },
+    ],
   },
   'asas-douradas-de-seraph': {
     sourceKind: 'spell',
@@ -989,15 +2003,62 @@ const CATALOG_EFFECTS_BY_ID: Record<string, Omit<CatalogActiveEffectSpec, 'sourc
     epCost: 3,
     isArcaneSpell: true,
     bonuses: [],
+    extraBadges: ['Luz 9 m · Arrancar Penas'],
   },
   'mapeamento-de-brunmul': {
     sourceKind: 'spell',
     name: 'Mapeamento de Brunmul',
-    description: '+10 em testes realizados em Cenas de Exploração na região mapeada.',
+    description:
+      '+10 em testes realizados em Cenas de Exploração na região mapeada.',
     duration: 'Uma cena',
     epCost: 3,
     isArcaneSpell: true,
     bonuses: [],
+    rollBonuses: [
+      {
+        formula: '+10',
+        scope: { type: 'all_tests' },
+        label: '+10 em Testes (Exploração)',
+      },
+    ],
+  },
+  'regeneracao-de-mirandinha': {
+    sourceKind: 'spell',
+    name: 'Regeneração de Mirandinha',
+    description:
+      'Recupera 20 PV ao conjurar e +1 PV no início de cada turno pela cena.',
+    duration: 'Cena (concentração)',
+    epCost: 8,
+    isArcaneSpell: true,
+    bonuses: [],
+    extraBadges: ['+1 PV / início do turno'],
+  },
+  'grande-mao-arcana': {
+    sourceKind: 'spell',
+    name: 'Grande Mão Arcana',
+    description:
+      'Cria e controla uma mão grande (Punho Cerrado e Ataques de Superioridade com vantagem contra alvos Médios ou menores).',
+    duration: 'Uma cena',
+    epCost: 6,
+    isArcaneSpell: true,
+    bonuses: [],
+    baseOptionLabel: 'Grande Mão Arcana ativa (Punho Cerrado)',
+    enhancements: [
+      {
+        id: 'grande-mao-superioridade',
+        label:
+          'Ataques de Superioridade da Mão (Vantagem contra alvos Médios ou menores)',
+        nameSuffix: 'Superioridade',
+        extraEpCost: 0,
+        rollModifiers: [
+          {
+            mode: 'advantage',
+            scope: { type: 'attacks' },
+            label: 'Vantagem: Ataques (Mão Arcana)',
+          },
+        ],
+      },
+    ],
   },
 };
 
@@ -1013,11 +2074,19 @@ const ALLY_BUFF_PRESET_IDS: readonly string[] = [
   'escuridao',
   'reflexos-de-thyesba',
   'arma-elemental',
+  'po-ruidoso-catalisado',
   'orientacao',
   'resistencia-de-ruedim',
+  'sorriso-de-sa-al',
   'forca-anuro',
   'pele-de-urodelo',
+  'mapeamento-de-brunmul',
+  'regeneracao-de-mirandinha',
   'drenar-fortitude',
+  'ally-medidor-palavras',
+  'ally-comandante-combativos',
+  'ally-comandante-protegidos',
+  'elfe-voz-saal',
 ];
 
 export function getCatalogActiveEffectSpec(
@@ -1077,7 +2146,10 @@ export function buildEffectSpecFromTalent(
   }
 
   if (talent.ability) {
-    return buildEffectSpecFromAbility(talent.ability, `Talento (${talent.sourceType})`);
+    return buildEffectSpecFromAbility(
+      talent.ability,
+      `Talento (${talent.sourceType})`
+    );
   }
 
   // Detecta talentos com custo explícito em PE na descrição (ex: "+1 PE", "2 PE")
@@ -1135,7 +2207,10 @@ export function buildEffectSpecFromSpell(
 export function buildEffectSpecFromCustomTemplate(
   tpl: CustomEffectTemplate
 ): CatalogActiveEffectSpec {
-  const baseBadges = summarizeActiveEffectBadges({ bonuses: tpl.bonuses });
+  const baseBadges = summarizeActiveEffectBadges({
+    bonuses: tpl.bonuses,
+    rollModifiers: tpl.rollModifiers,
+  });
   return {
     sourceId: tpl.id,
     sourceKind: 'custom',
@@ -1145,6 +2220,7 @@ export function buildEffectSpecFromCustomTemplate(
     duration: tpl.duration,
     epCost: tpl.epCost ?? 0,
     bonuses: tpl.bonuses,
+    rollModifiers: tpl.rollModifiers,
     baseOptionLabel:
       baseBadges.length > 0 ? baseBadges.join(', ') : tpl.description || tpl.name,
     enhancements: (tpl.enhancements ?? []).map((enh) => ({
@@ -1155,6 +2231,8 @@ export function buildEffectSpecFromCustomTemplate(
       description: enh.description,
       replaceBonuses: true,
       bonuses: enh.bonuses,
+      replaceRollModifiers: Boolean(enh.rollModifiers?.length),
+      rollModifiers: enh.rollModifiers,
       unlockRule: { respectModLimit: true },
     })),
   };
@@ -1163,7 +2241,7 @@ export function buildEffectSpecFromCustomTemplate(
 /**
  * Verifica se o personagem tem acesso a um aumento/modificação de habilidade:
  * respeita limite de modificações (`maxModificationEp`), nível, nível de classe,
- * Trilha base, Trilha Avançada, Talento e Herança.
+ * Trilha base, Trilha Avançada, Talento, Herança e Deusa.
  */
 export function isEnhancementUnlocked(
   sheet: SkyfallSheet,
@@ -1206,6 +2284,9 @@ export function isEnhancementUnlocked(
   if (rule.requiredHeritageId && sheet.heritageId !== rule.requiredHeritageId) {
     return false;
   }
+  if (rule.requiredDeityId && sheet.deityId !== rule.requiredDeityId) {
+    return false;
+  }
 
   return true;
 }
@@ -1217,6 +2298,18 @@ function mergeEnhancementIntoSpec(
   const mergedBonuses = enh.replaceBonuses
     ? (enh.bonuses ?? [])
     : [...baseSpec.bonuses, ...(enh.bonuses ?? [])];
+
+  const mergedRollModifiers = enh.replaceRollModifiers
+    ? (enh.rollModifiers ?? [])
+    : [...(baseSpec.rollModifiers ?? []), ...(enh.rollModifiers ?? [])];
+
+  const mergedRollBonuses = enh.replaceRollBonuses
+    ? (enh.rollBonuses ?? [])
+    : [...(baseSpec.rollBonuses ?? []), ...(enh.rollBonuses ?? [])];
+
+  const mergedBonusDamageDice = enh.replaceBonusDamageDice
+    ? (enh.bonusDamageDice ?? [])
+    : [...(baseSpec.bonusDamageDice ?? []), ...(enh.bonusDamageDice ?? [])];
 
   const mergedConditions = Array.from(
     new Set([
@@ -1230,21 +2323,46 @@ function mergeEnhancementIntoSpec(
     ...(enh.specialMovements ?? []),
   ];
 
+  const mergedExtraBadges = Array.from(
+    new Set([...(baseSpec.extraBadges ?? []), ...(enh.extraBadges ?? [])])
+  );
+
+  const nextEpCost =
+    typeof enh.overrideEpCost === 'number'
+      ? Math.max(0, enh.overrideEpCost)
+      : Math.max(0, baseSpec.epCost + enh.extraEpCost);
+
   return {
     ...baseSpec,
     name: enh.nameSuffix ? `${baseSpec.name} (${enh.nameSuffix})` : baseSpec.name,
     description: enh.description ?? baseSpec.description,
     duration: enh.duration ?? baseSpec.duration,
-    epCost: Math.max(0, baseSpec.epCost + enh.extraEpCost),
+    epCost: nextEpCost,
     instantOnly: enh.instantOnly ?? baseSpec.instantOnly,
     bonuses: mergedBonuses,
-    grantedConditionIds: mergedConditions.length > 0 ? mergedConditions : undefined,
+    rollModifiers:
+      mergedRollModifiers.length > 0 ? mergedRollModifiers : undefined,
+    rollBonuses: mergedRollBonuses.length > 0 ? mergedRollBonuses : undefined,
+    bonusDamageDice:
+      mergedBonusDamageDice.length > 0 ? mergedBonusDamageDice : undefined,
+    grantedConditionIds:
+      mergedConditions.length > 0 ? mergedConditions : undefined,
     displacementMultiplier:
       enh.displacementMultiplier ?? baseSpec.displacementMultiplier,
     minPhysicalProtection:
       enh.minPhysicalProtection ?? baseSpec.minPhysicalProtection,
     specialMovements:
       mergedSpecialMovements.length > 0 ? mergedSpecialMovements : undefined,
+    meleeReachBonus: enh.meleeReachBonus ?? baseSpec.meleeReachBonus,
+    useSpellcastingAttrForWeapons:
+      enh.useSpellcastingAttrForWeapons ?? baseSpec.useSpellcastingAttrForWeapons,
+    abilityEpCostReduction:
+      enh.abilityEpCostReduction ?? baseSpec.abilityEpCostReduction,
+    consumeOnRoll:
+      typeof enh.consumeOnRoll === 'boolean'
+        ? enh.consumeOnRoll
+        : baseSpec.consumeOnRoll,
+    extraBadges: mergedExtraBadges.length > 0 ? mergedExtraBadges : undefined,
     tempHpGranted: enh.tempHpGranted ?? baseSpec.tempHpGranted,
     enhancements: undefined,
   };
@@ -1316,7 +2434,7 @@ export function hasUnlockedEnhancements(
 }
 
 /**
- * Coleta todas as habilidades do personagem (incluindo classes e sub-escolhas)
+ * Coleta todas as habilidades do personagem (incluindo classes, sub-escolhas e heranças)
  * com metadados de origem para exibição na aba Habilidades & Talentos.
  */
 export function collectCharacterAbilities(
@@ -1363,14 +2481,27 @@ export function collectCharacterAbilities(
   for (const t of legacy?.traits ?? []) {
     list.push({ source: `Legado (${legacy?.name})`, item: t });
   }
+  const existingHeritageTraitIds = new Set(
+    (heritage?.traits ?? []).map((t) => t.id)
+  );
   for (const t of heritage?.traits ?? []) {
     list.push({ source: `Herança (${heritage?.name})`, item: t });
+  }
+  if (heritage) {
+    for (const synthetic of HERITAGE_ACTIVATABLE_TRAITS[heritage.id] ?? []) {
+      if (!existingHeritageTraitIds.has(synthetic.id)) {
+        list.push({ source: `Herança (${heritage.name})`, item: synthetic });
+      }
+    }
   }
   for (const t of curse?.traits ?? []) {
     list.push({ source: `Maldição (${curse?.name})`, item: t });
   }
   if (background) {
-    list.push({ source: `Antecedente (${background.name})`, item: background.feature });
+    list.push({
+      source: `Antecedente (${background.name})`,
+      item: background.feature,
+    });
   }
   for (const p of paths) {
     for (const f of p.initialFeatures) {
@@ -1449,10 +2580,29 @@ export function getAvailableEp(sheet: SkyfallSheet): number {
 
 export function computeEffectiveActivationCost(
   sheet: SkyfallSheet,
-  spec: Pick<CatalogActiveEffectSpec, 'epCost' | 'isArcaneSpell'>,
+  spec: Pick<CatalogActiveEffectSpec, 'epCost' | 'isArcaneSpell' | 'sourceKind'>,
   includeArmorPenalty = true
 ): number {
-  const base = Math.max(0, spec.epCost);
+  let base = Math.max(0, spec.epCost);
+
+  // Redução de custo em habilidades (ex.: Oferta Relâmpago -> -1 PE, mínimo 1 PE)
+  if (
+    base > 1 &&
+    (spec.sourceKind === 'ability' || spec.sourceKind === 'talent')
+  ) {
+    const reduction = (sheet.session.activeEffects ?? []).reduce(
+      (sum, e) =>
+        sum +
+        (typeof e.abilityEpCostReduction === 'number'
+          ? e.abilityEpCostReduction
+          : 0),
+      0
+    );
+    if (reduction > 0) {
+      base = Math.max(1, base - reduction);
+    }
+  }
+
   const armorPenalty =
     includeArmorPenalty && spec.isArcaneSpell
       ? sheet.computed.armorArcanePenaltyEp
@@ -1508,7 +2658,11 @@ export function activateEffectOnSheet(
 ): ActivateEffectResult {
   const shouldSpendEp = options.spendEp !== false;
   const totalCost = shouldSpendEp
-    ? computeEffectiveActivationCost(sheet, spec, options.includeArmorPenalty !== false)
+    ? computeEffectiveActivationCost(
+        sheet,
+        spec,
+        options.includeArmorPenalty !== false
+      )
     : 0;
 
   const availableEp = getAvailableEp(sheet);
@@ -1535,8 +2689,24 @@ export function activateEffectOnSheet(
     instantNotes.push(`+${spec.tempHpGranted} PV temp`);
   }
 
+  if (spec.tempHpFromClassLevel) {
+    const classLvl =
+      sheet.computed.classLevelsMap[spec.tempHpFromClassLevel] ?? sheet.level;
+    if (classLvl > 0) {
+      nextSession = {
+        ...nextSession,
+        tempHp: Math.max(nextSession.tempHp, classLvl),
+      };
+      instantNotes.push(`+${classLvl} PV temp`);
+    }
+  }
+
   if (spec.tempEpFromProficiency) {
-    const mult = sheet.talentIds.includes('ocultista-convergencia-galactica') ? 2 : 1;
+    const mult =
+      spec.sourceId === 'ocultista-convergencia-estelar' &&
+      sheet.talentIds.includes('ocultista-convergencia-galactica')
+        ? 2
+        : 1;
     const gained = sheet.computed.proficiencyBonus * mult;
     nextSession = {
       ...nextSession,
@@ -1553,12 +2723,24 @@ export function activateEffectOnSheet(
         session: nextSession,
       },
       epSpent: totalCost,
-      instantSummary: instantNotes.length > 0 ? instantNotes.join(' · ') : undefined,
+      instantSummary:
+        instantNotes.length > 0 ? instantNotes.join(' · ') : undefined,
     };
   }
 
   const currentEffects = nextSession.activeEffects ?? [];
   const filtered = currentEffects.filter((e) => e.sourceId !== spec.sourceId);
+
+  const especialistaLevel = sheet.computed.classLevelsMap.especialista ?? 1;
+  const resolvedBonusDamageDice = spec.bonusDamageDice
+    ? spec.bonusDamageDice.map((d) => ({
+        ...d,
+        formula:
+          d.formula === 'specialized_die'
+            ? getEspecialistaDieFormula(especialistaLevel)
+            : d.formula,
+      }))
+    : undefined;
 
   const addedEffect: ActiveEffect = {
     id: crypto.randomUUID(),
@@ -1572,12 +2754,32 @@ export function activateEffectOnSheet(
       target: { ...b.target },
       modifier: { ...b.modifier },
     })),
-    grantedConditionIds: spec.grantedConditionIds ? [...spec.grantedConditionIds] : undefined,
+    rollModifiers: spec.rollModifiers
+      ? spec.rollModifiers.map((m) => ({
+          ...m,
+          scope: { ...m.scope },
+        }))
+      : undefined,
+    rollBonuses: spec.rollBonuses
+      ? spec.rollBonuses.map((rb) => ({
+          ...rb,
+          scope: { ...rb.scope },
+        }))
+      : undefined,
+    bonusDamageDice: resolvedBonusDamageDice,
+    grantedConditionIds: spec.grantedConditionIds
+      ? [...spec.grantedConditionIds]
+      : undefined,
     displacementMultiplier: spec.displacementMultiplier,
     minPhysicalProtection: spec.minPhysicalProtection,
     specialMovements: spec.specialMovements
       ? spec.specialMovements.map((m) => ({ ...m }))
       : undefined,
+    meleeReachBonus: spec.meleeReachBonus,
+    useSpellcastingAttrForWeapons: spec.useSpellcastingAttrForWeapons,
+    abilityEpCostReduction: spec.abilityEpCostReduction,
+    consumeOnRoll: spec.consumeOnRoll,
+    extraBadges: spec.extraBadges ? [...spec.extraBadges] : undefined,
     activatedAt: new Date().toISOString(),
   };
 
@@ -1592,6 +2794,8 @@ export function activateEffectOnSheet(
     },
     epSpent: totalCost,
     addedEffect,
+    instantSummary:
+      instantNotes.length > 0 ? instantNotes.join(' · ') : undefined,
   };
 }
 
@@ -1606,6 +2810,24 @@ export function deactivateEffectOnSheet(
       ...sheet.session,
       activeEffects: current.filter(
         (e) => e.id !== idOrSourceId && e.sourceId !== idOrSourceId
+      ),
+    },
+  };
+}
+
+export function deactivateEffectsByIdsOnSheet(
+  sheet: SkyfallSheet,
+  ids: readonly string[]
+): SkyfallSheet {
+  if (ids.length === 0) return sheet;
+  const idSet = new Set(ids);
+  const current = sheet.session.activeEffects ?? [];
+  return {
+    ...sheet,
+    session: {
+      ...sheet.session,
+      activeEffects: current.filter(
+        (e) => !idSet.has(e.id) && (!e.sourceId || !idSet.has(e.sourceId))
       ),
     },
   };
@@ -1711,16 +2933,59 @@ export function summarizeActiveEffectBadges(
   effect: Pick<
     ActiveEffect,
     | 'bonuses'
+    | 'rollModifiers'
+    | 'rollBonuses'
+    | 'bonusDamageDice'
     | 'displacementMultiplier'
     | 'minPhysicalProtection'
     | 'specialMovements'
     | 'grantedConditionIds'
+    | 'meleeReachBonus'
+    | 'useSpellcastingAttrForWeapons'
+    | 'abilityEpCostReduction'
+    | 'extraBadges'
   >
 ): string[] {
   const badges: string[] = [];
 
   for (const bonus of effect.bonuses) {
     badges.push(formatActiveEffectBonus(bonus));
+  }
+
+  for (const mod of effect.rollModifiers ?? []) {
+    badges.push(formatRollModifierBadge(mod));
+  }
+
+  for (const rb of effect.rollBonuses ?? []) {
+    badges.push(formatRollBonusBadge(rb));
+  }
+
+  for (const dmg of effect.bonusDamageDice ?? []) {
+    if (dmg.label) {
+      badges.push(dmg.label);
+    } else {
+      const formula =
+        dmg.formula === 'specialized_die' ? 'Dado Esp.' : dmg.formula;
+      badges.push(
+        dmg.damageType ? `+${formula} Dano ${dmg.damageType}` : `+${formula} Dano`
+      );
+    }
+  }
+
+  if (typeof effect.meleeReachBonus === 'number' && effect.meleeReachBonus > 0) {
+    const mStr = String(effect.meleeReachBonus).replace('.', ',');
+    badges.push(`+${mStr} m Alcance`);
+  }
+
+  if (effect.useSpellcastingAttrForWeapons) {
+    badges.push('Armas usam Atrib. Conjuração');
+  }
+
+  if (
+    typeof effect.abilityEpCostReduction === 'number' &&
+    effect.abilityEpCostReduction > 0
+  ) {
+    badges.push(`-${effect.abilityEpCostReduction} PE Habilidades (mín. 1)`);
   }
 
   if (effect.displacementMultiplier && effect.displacementMultiplier !== 1) {
@@ -1750,6 +3015,10 @@ export function summarizeActiveEffectBadges(
     badges.push(`Condição: ${cond?.name ?? condId}`);
   }
 
+  for (const extra of effect.extraBadges ?? []) {
+    badges.push(extra);
+  }
+
   return badges;
 }
 
@@ -1764,20 +3033,35 @@ export function createSimpleCustomBonus(
     case 'AllProtections':
       return { target: { type: 'AllProtections' }, modifier: { type: 'Fixed', value } };
     case 'PhysicalProtections':
-      return { target: { type: 'PhysicalProtections' }, modifier: { type: 'Fixed', value } };
+      return {
+        target: { type: 'PhysicalProtections' },
+        modifier: { type: 'Fixed', value },
+      };
     case 'MentalProtections':
-      return { target: { type: 'MentalProtections' }, modifier: { type: 'Fixed', value } };
+      return {
+        target: { type: 'MentalProtections' },
+        modifier: { type: 'Fixed', value },
+      };
     case 'Protection':
       return {
         target: { type: 'Protection', attribute: extra?.attribute ?? 'DES' },
         modifier: { type: 'Fixed', value },
       };
     case 'DamageReduction':
-      return { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value } };
+      return {
+        target: { type: 'DamageReduction' },
+        modifier: { type: 'Fixed', value },
+      };
     case 'WeaponAttack':
-      return { target: { type: 'WeaponAttack' }, modifier: { type: 'Fixed', value } };
+      return {
+        target: { type: 'WeaponAttack' },
+        modifier: { type: 'Fixed', value },
+      };
     case 'WeaponDamage':
-      return { target: { type: 'WeaponDamage' }, modifier: { type: 'Fixed', value } };
+      return {
+        target: { type: 'WeaponDamage' },
+        modifier: { type: 'Fixed', value },
+      };
     case 'SpellAttack':
       return { target: { type: 'SpellAttack' }, modifier: { type: 'Fixed', value } };
     case 'Initiative':
@@ -1800,12 +3084,18 @@ export function createSimpleCustomBonus(
       return { target: { type: 'MaxVolume' }, modifier: { type: 'Fixed', value } };
     case 'DamageResistance':
       return {
-        target: { type: 'DamageResistance', damageType: extra?.damageType ?? 'Ígneo' },
+        target: {
+          type: 'DamageResistance',
+          damageType: extra?.damageType ?? 'Ígneo',
+        },
         modifier: { type: 'Fixed', value: 1 },
       };
     case 'DamageImmunity':
       return {
-        target: { type: 'DamageImmunity', damageType: extra?.damageType ?? 'Ígneo' },
+        target: {
+          type: 'DamageImmunity',
+          damageType: extra?.damageType ?? 'Ígneo',
+        },
         modifier: { type: 'Fixed', value: 1 },
       };
     default:

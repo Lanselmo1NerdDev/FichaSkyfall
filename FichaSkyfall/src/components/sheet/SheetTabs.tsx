@@ -23,13 +23,17 @@ import {
   findActiveEffectBySourceId,
   getAvailableEp,
   hasUnlockedEnhancements,
+  resolveCombinedRollForSheet,
+  resolveRollEffectsForSheet,
   STANDARD_APTITUDES,
   summarizeActiveEffectBadges,
   type CatalogActiveEffectSpec,
+  type RollQueryContext,
 } from '@/data';
 import { useDiceStore } from '@/store/useDiceStore';
 import type {
   AttributeKey,
+  DiceRollSpec,
   EquipmentItemDefinition,
   InventoryItem,
   ProficiencyRank,
@@ -46,6 +50,7 @@ interface Props {
     options?: { spendEp?: boolean }
   ) => { ok: boolean; error?: string; pendingSelection?: boolean };
   onDeactivateEffect?: (idOrSourceId: string) => void;
+  onConsumeEffects?: (effectIds: string[]) => void;
   onOpenActiveEffects?: (tab?: 'active' | 'add' | 'custom') => void;
 }
 
@@ -62,15 +67,34 @@ export function SheetTabs({
   onUpdate,
   onActivateSpec,
   onDeactivateEffect,
+  onConsumeEffects,
   onOpenActiveEffects,
 }: Props) {
-  const { roll } = useDiceStore();
+  const { roll, advantageMode } = useDiceStore();
   const [tab, setTab] = useState<TabKey>('skills');
   const [rollAttrOverride, setRollAttrOverride] = useState<Partial<Record<SkillId, AttributeKey>>>({});
   const [newAptitudeName, setNewAptitudeName] = useState('');
   const [itemSearch, setItemSearch] = useState('');
   const [spellSearch, setSpellSearch] = useState('');
   const [showAddSpell, setShowAddSpell] = useState(false);
+
+  const rollWithSheetEffects = (spec: DiceRollSpec, query: RollQueryContext) => {
+    const combined = resolveCombinedRollForSheet(sheet, query, advantageMode);
+    void roll({
+      ...spec,
+      advantage: combined.advantage,
+      ...(combined.extraAdvantageDice > 0
+        ? { extraAdvantageDice: combined.extraAdvantageDice }
+        : {}),
+      ...(combined.bonusDice.length > 0 ? { bonusDice: combined.bonusDice } : {}),
+      ...(combined.appliedEffectLabels.length > 0
+        ? { appliedEffectLabels: combined.appliedEffectLabels }
+        : {}),
+    });
+    if (combined.consumedEffectIds.length > 0) {
+      onConsumeEffects?.(combined.consumedEffectIds);
+    }
+  };
 
   const legacy = dataRegistry.getLegacyById(sheet.legacyId);
   const background = dataRegistry.getBackgroundById(sheet.backgroundId);
@@ -208,12 +232,16 @@ export function SheetTabs({
         },
       });
     }
-    roll({
-      label: `Magia: ${name} (${totalCost} PE)`,
-      kind: 'attack',
-      modifier: sheet.computed.spellAttackBonus,
-      attributeUsed: sheet.spellcastingAttribute ?? 'INT',
-    });
+    const spellAttr = sheet.spellcastingAttribute ?? 'INT';
+    rollWithSheetEffects(
+      {
+        label: `Magia: ${name} (${totalCost} PE)`,
+        kind: 'attack',
+        modifier: sheet.computed.spellAttackBonus,
+        attributeUsed: spellAttr,
+      },
+      { kind: 'attack', attribute: spellAttr, isSpellAttack: true }
+    );
   };
 
   const knownSpells = [...sheet.trickIds, ...sheet.spellIds]
@@ -275,11 +303,38 @@ export function SheetTabs({
                   sheet.computed.effectiveAttributes[chosenAttr] +
                   profDelta +
                   sk.otherBonus;
+                const skillQuery: RollQueryContext = {
+                  kind: 'test',
+                  attribute: chosenAttr,
+                  skillId: def.id,
+                };
+                const rollEffects = resolveRollEffectsForSheet(sheet, skillQuery);
+                const hasAdv = rollEffects.effectAdvantage === 'advantage';
+                const hasDisadv = rollEffects.effectAdvantage === 'disadvantage';
+                const hasBonusDice = rollEffects.bonusDice.length > 0;
+                const effectTitle =
+                  rollEffects.appliedEffectLabels.length > 0
+                    ? rollEffects.appliedEffectLabels.join(' · ')
+                    : undefined;
+                const rollSkill = () =>
+                  rollWithSheetEffects(
+                    {
+                      label: `${def.name} (${chosenAttr})`,
+                      kind: 'test',
+                      modifier: rollMod,
+                      attributeUsed: chosenAttr,
+                    },
+                    skillQuery
+                  );
 
                 return (
                   <div
                     key={def.id}
-                    className="py-2 flex items-center justify-between gap-2 text-sm"
+                    className={`py-2 flex items-center justify-between gap-2 text-sm ${
+                      hasAdv || hasBonusDice
+                        ? 'bg-primary/5 dark:bg-primary/15 -mx-2 px-2 rounded'
+                        : ''
+                    }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <button
@@ -298,17 +353,32 @@ export function SheetTabs({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          roll({
-                            label: `${def.name} (${chosenAttr})`,
-                            kind: 'test',
-                            modifier: rollMod,
-                            attributeUsed: chosenAttr,
-                          })
-                        }
-                        className="truncate text-left font-medium hover:text-accent cursor-pointer"
+                        onClick={rollSkill}
+                        title={effectTitle}
+                        className="truncate text-left font-medium hover:text-accent cursor-pointer flex items-center gap-1.5"
                       >
-                        {def.name}
+                        <span className="truncate">{def.name}</span>
+                        {hasAdv && (
+                          <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-700/15 dark:bg-emerald-400/20 text-emerald-800 dark:text-emerald-300 border border-emerald-700/30 dark:border-emerald-400/35 shrink-0">
+                            Vantagem
+                          </span>
+                        )}
+                        {hasDisadv && (
+                          <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/35 shrink-0">
+                            Desvantagem
+                          </span>
+                        )}
+                        {hasBonusDice && (
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-primary/15 dark:bg-accent/20 text-primary dark:text-accent border border-primary/30 dark:border-accent/35 shrink-0">
+                            {rollEffects.bonusDice
+                              .map((b) =>
+                                b.formula.startsWith('+') || b.formula.startsWith('-')
+                                  ? b.formula
+                                  : `+${b.formula}`
+                              )
+                              .join(' ')}
+                          </span>
+                        )}
                       </button>
                     </div>
 
@@ -332,15 +402,15 @@ export function SheetTabs({
                       </select>
                       <button
                         type="button"
-                        onClick={() =>
-                          roll({
-                            label: `${def.name} (${chosenAttr})`,
-                            kind: 'test',
-                            modifier: rollMod,
-                            attributeUsed: chosenAttr,
-                          })
-                        }
-                        className="w-12 rounded border border-border bg-surface-elevated py-0.5 text-center font-bold text-accent hover:border-accent cursor-pointer"
+                        onClick={rollSkill}
+                        title={effectTitle}
+                        className={`w-12 rounded border py-0.5 text-center font-bold hover:border-accent cursor-pointer ${
+                          hasAdv
+                            ? 'border-emerald-600/60 dark:border-emerald-400/60 bg-emerald-700/10 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-300'
+                            : hasDisadv
+                              ? 'border-danger/60 bg-danger/10 text-danger'
+                              : 'border-border bg-surface-elevated text-accent'
+                        }`}
                       >
                         {rollMod >= 0 ? `+${rollMod}` : rollMod}
                       </button>
@@ -364,15 +434,19 @@ export function SheetTabs({
                     <button
                       type="button"
                       onClick={() =>
-                        roll({
-                          label: `Aptidão: ${apt.name}`,
-                          kind: 'test',
-                          modifier:
-                            sheet.computed.effectiveAttributes[apt.defaultAttribute] +
-                            (apt.rank === 'expert'
-                              ? sheet.computed.proficiencyBonus * 2
-                              : sheet.computed.proficiencyBonus),
-                        })
+                        rollWithSheetEffects(
+                          {
+                            label: `Aptidão: ${apt.name}`,
+                            kind: 'test',
+                            modifier:
+                              sheet.computed.effectiveAttributes[apt.defaultAttribute] +
+                              (apt.rank === 'expert'
+                                ? sheet.computed.proficiencyBonus * 2
+                                : sheet.computed.proficiencyBonus),
+                            attributeUsed: apt.defaultAttribute,
+                          },
+                          { kind: 'test', attribute: apt.defaultAttribute }
+                        )
                       }
                       className="font-medium hover:text-accent cursor-pointer"
                     >
@@ -426,38 +500,61 @@ export function SheetTabs({
           <div className="lg:col-span-5 space-y-4">
             <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
               <div className="grid grid-cols-3 gap-2 text-center">
-                <button
-                  type="button"
-                  onClick={() =>
-                    roll({
-                      label: 'Iniciativa',
-                      kind: 'test',
-                      modifier: sheet.computed.initiative,
-                      attributeUsed: 'DES',
-                    })
-                  }
-                  className={`rounded-md border p-2.5 hover:border-accent cursor-pointer ${
-                    hasActiveInitiativeEffect
-                      ? 'border-primary/60 dark:border-accent/65 bg-primary/12 dark:bg-primary/25'
-                      : 'border-border bg-surface-elevated'
-                  }`}
-                >
-                  <div
-                    className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
-                      hasActiveInitiativeEffect
-                        ? 'text-primary dark:text-accent'
-                        : 'text-accent'
-                    }`}
-                  >
-                    {sheet.computed.initiative >= 0
-                      ? `+${sheet.computed.initiative}`
-                      : sheet.computed.initiative}
-                    {hasActiveInitiativeEffect && (
-                      <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent" />
-                    )}
-                  </div>
-                  <div className="text-[10px] uppercase text-muted">Iniciativa</div>
-                </button>
+                {(() => {
+                  const initQuery: RollQueryContext = {
+                    kind: 'test',
+                    attribute: 'DES',
+                    isInitiative: true,
+                  };
+                  const initEffects = resolveRollEffectsForSheet(sheet, initQuery);
+                  const initAdv = initEffects.effectAdvantage === 'advantage';
+                  const initDisadv = initEffects.effectAdvantage === 'disadvantage';
+                  return (
+                    <button
+                      type="button"
+                      title={
+                        initEffects.appliedEffectLabels.length > 0
+                          ? initEffects.appliedEffectLabels.join(' · ')
+                          : 'Rolar Iniciativa'
+                      }
+                      onClick={() =>
+                        rollWithSheetEffects(
+                          {
+                            label: 'Iniciativa',
+                            kind: 'test',
+                            modifier: sheet.computed.initiative,
+                            attributeUsed: 'DES',
+                          },
+                          initQuery
+                        )
+                      }
+                      className={`rounded-md border p-2.5 hover:border-accent cursor-pointer ${
+                        hasActiveInitiativeEffect || initAdv
+                          ? 'border-primary/60 dark:border-accent/65 bg-primary/12 dark:bg-primary/25'
+                          : 'border-border bg-surface-elevated'
+                      }`}
+                    >
+                      <div
+                        className={`text-xl font-display font-bold flex items-center justify-center gap-1 ${
+                          hasActiveInitiativeEffect || initAdv
+                            ? 'text-primary dark:text-accent'
+                            : 'text-accent'
+                        }`}
+                      >
+                        {sheet.computed.initiative >= 0
+                          ? `+${sheet.computed.initiative}`
+                          : sheet.computed.initiative}
+                        {(hasActiveInitiativeEffect || initAdv) && (
+                          <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent" />
+                        )}
+                      </div>
+                      <div className="text-[10px] uppercase text-muted">
+                        Iniciativa
+                        {initAdv ? ' · Vant.' : initDisadv ? ' · Desv.' : ''}
+                      </div>
+                    </button>
+                  );
+                })()}
 
                 <div
                   className={`rounded-md border p-2.5 ${
@@ -596,49 +693,109 @@ export function SheetTabs({
                       (amplifyMatch?.[1] ? Number(amplifyMatch[1]) : undefined);
                     const amplifyBonusDice =
                       atk.amplifyBonusDice ?? amplifyMatch?.[2]?.trim();
+                    const isRanged = Boolean(atk.isRanged);
+                    const atkQuery: RollQueryContext = {
+                      kind: 'attack',
+                      attribute: atk.attackAttribute,
+                      isWeaponAttack: true,
+                      isMelee: !isRanged,
+                      isRanged,
+                    };
+                    const atkEffects = resolveRollEffectsForSheet(sheet, atkQuery);
+                    const atkAdv = atkEffects.effectAdvantage === 'advantage';
+                    const atkDisadv = atkEffects.effectAdvantage === 'disadvantage';
+                    const extraDmgSpecs = (atk.extraDamageDice ?? []).map((d) => ({
+                      formula: d.formula,
+                      label: d.damageType
+                        ? `${d.sourceName} (${d.damageType})`
+                        : d.sourceName,
+                    }));
+
                     return (
                       <div
                         key={atk.itemInstanceId}
                         className="rounded-md border border-border bg-surface-elevated p-3 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-sm">{atk.name}</span>
                             {!atk.isProficient && (
-                              <span className="ml-1.5 text-[10px] text-danger font-semibold">
+                              <span className="text-[10px] text-danger font-semibold">
                                 (Sem prof.)
+                              </span>
+                            )}
+                            {atkAdv && (
+                              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-700/15 dark:bg-emerald-400/20 text-emerald-800 dark:text-emerald-300 border border-emerald-700/30 dark:border-emerald-400/35">
+                                Vantagem
+                              </span>
+                            )}
+                            {atkDisadv && (
+                              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/35">
+                                Desvantagem
                               </span>
                             )}
                           </div>
                           <button
                             type="button"
-                            onClick={() =>
-                              roll({
-                                label: `Ataque: ${atk.name}`,
-                                kind: 'attack',
-                                modifier: atk.attackBonus,
-                                attributeUsed: atk.attackAttribute,
-                                amplifyThreshold,
-                                damageDiceFormula: atk.damageFormula,
-                                damageType: atk.damageType,
-                                amplifyDamageFormula: amplifyBonusDice,
-                              })
+                            title={
+                              atkEffects.appliedEffectLabels.length > 0
+                                ? atkEffects.appliedEffectLabels.join(' · ')
+                                : `Rolar ataque com ${atk.name}`
                             }
-                            className="inline-flex items-center gap-1 rounded bg-primary text-primary-foreground px-2.5 py-1 text-xs font-bold hover:brightness-110 cursor-pointer"
+                            onClick={() =>
+                              rollWithSheetEffects(
+                                {
+                                  label: `Ataque: ${atk.name}`,
+                                  kind: 'attack',
+                                  modifier: atk.attackBonus,
+                                  attributeUsed: atk.attackAttribute,
+                                  amplifyThreshold,
+                                  damageDiceFormula: atk.damageFormula,
+                                  damageType: atk.damageType,
+                                  amplifyDamageFormula: amplifyBonusDice,
+                                  ...(extraDmgSpecs.length > 0
+                                    ? { extraDamageDice: extraDmgSpecs }
+                                    : {}),
+                                },
+                                atkQuery
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded bg-primary text-primary-foreground px-2.5 py-1 text-xs font-bold hover:brightness-110 cursor-pointer shrink-0"
                           >
                             <Dices className="w-3.5 h-3.5 text-accent" />
                             {atk.attackBonus >= 0 ? `+${atk.attackBonus}` : atk.attackBonus}
                           </button>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between text-xs text-muted">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
                           <span>
                             Dano: <strong className="text-foreground">{atk.damageFormula}</strong>{' '}
                             {atk.damageType ?? ''}
+                            {(atk.extraDamageDice ?? []).map((d, idx) => (
+                              <span
+                                key={`ed-${idx}`}
+                                className="ml-1 inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary dark:text-accent"
+                              >
+                                +{d.formula}
+                                {d.damageType ? ` ${d.damageType}` : ''} ({d.sourceName})
+                              </span>
+                            ))}
                           </span>
                           {atk.amplifyNote && (
                             <span className="text-accent font-semibold">{atk.amplifyNote}</span>
                           )}
                         </div>
+                        {atk.range && (
+                          <div
+                            className={`text-[11px] flex items-center gap-1 ${
+                              atk.rangeBoosted
+                                ? 'text-primary dark:text-accent font-semibold'
+                                : 'text-muted'
+                            }`}
+                          >
+                            {atk.rangeBoosted && <Sparkles className="w-3 h-3 shrink-0" />}
+                            <span>Alcance: {atk.range}</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -886,21 +1043,52 @@ export function SheetTabs({
                 Atributo-Chave:{' '}
                 <strong className="text-accent">{sheet.spellcastingAttribute ?? 'INT'}</strong>
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  roll({
-                    label: 'Ataque Mágico',
-                    kind: 'attack',
-                    modifier: sheet.computed.spellAttackBonus,
-                    attributeUsed: sheet.spellcastingAttribute ?? 'INT',
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded bg-primary text-primary-foreground px-3 py-1 text-xs font-bold cursor-pointer"
-              >
-                <Dices className="w-3.5 h-3.5 text-accent" />
-                Ataque Mágico: +{sheet.computed.spellAttackBonus}
-              </button>
+              {(() => {
+                const spellAttr = sheet.spellcastingAttribute ?? 'INT';
+                const spellAtkQuery: RollQueryContext = {
+                  kind: 'attack',
+                  attribute: spellAttr,
+                  isSpellAttack: true,
+                };
+                const spellAtkEffects = resolveRollEffectsForSheet(sheet, spellAtkQuery);
+                const spellAdv = spellAtkEffects.effectAdvantage === 'advantage';
+                const spellDisadv = spellAtkEffects.effectAdvantage === 'disadvantage';
+                return (
+                  <button
+                    type="button"
+                    title={
+                      spellAtkEffects.appliedEffectLabels.length > 0
+                        ? spellAtkEffects.appliedEffectLabels.join(' · ')
+                        : 'Rolar Ataque Mágico'
+                    }
+                    onClick={() =>
+                      rollWithSheetEffects(
+                        {
+                          label: 'Ataque Mágico',
+                          kind: 'attack',
+                          modifier: sheet.computed.spellAttackBonus,
+                          attributeUsed: spellAttr,
+                        },
+                        spellAtkQuery
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded bg-primary text-primary-foreground px-3 py-1 text-xs font-bold cursor-pointer"
+                  >
+                    <Dices className="w-3.5 h-3.5 text-accent" />
+                    Ataque Mágico: +{sheet.computed.spellAttackBonus}
+                    {spellAdv && (
+                      <span className="text-[10px] px-1 rounded bg-emerald-500/30 text-emerald-100">
+                        Vant.
+                      </span>
+                    )}
+                    {spellDisadv && (
+                      <span className="text-[10px] px-1 rounded bg-red-500/35 text-red-100">
+                        Desv.
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
             </div>
             <button
               type="button"

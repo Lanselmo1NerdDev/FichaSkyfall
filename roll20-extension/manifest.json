@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "FichaSkyfall — Roll20 Bridge",
+  "version": "0.1.0",
+  "description": "Conecta o FichaSkyfall à ficha oficial de Skyfall RPG (CapyCat Games) no Roll20: rolagens com Dados 3D, 3 Barras do Token (PV, PE e Sombra) e exportação completa de fichas.",
+  "permissions": ["tabs", "storage"],
+  "host_permissions": [
+    "https://app.roll20.net/editor*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "FichaSkyfall — Roll20 Bridge",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://app.roll20.net/editor*"],
+      "js": ["content-roll20.js"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://app.roll20.net/editor*"],
+      "js": ["page-roll20.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://*/*"
+      ],
+      "exclude_matches": [
+        "https://app.roll20.net/*"
+      ],
+      "js": ["content-skyfall.js"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ]
+}

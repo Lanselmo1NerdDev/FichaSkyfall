@@ -345,4 +345,57 @@ describe('Motor de Regras Determinístico (recalculateSheet)', () => {
     expect(reverted.computed.protections.INT.total).toBe(baseIntProt);
     expect(reverted.computed.attacks[0]?.attackBonus).toBe(baseAtk);
   });
+
+  it('aplica alcance corpo a corpo (+1,5 m Inflar), dados extras de dano e atributo de conjuração em armas', () => {
+    const base = makeBaseCombatente();
+    const withCombatEffects = recalculateSheet({
+      ...base,
+      spellcastingAttribute: 'INT',
+      session: {
+        ...base.session,
+        activeEffects: [
+          {
+            id: 'fx-inflar',
+            sourceId: 'anuro-bufonin-inflar',
+            sourceKind: 'ability',
+            name: 'Inflar',
+            bonuses: [],
+            meleeReachBonus: 1.5,
+            activatedAt: '2026-12-15T00:00:00.000Z',
+          },
+          {
+            id: 'fx-arma-elem',
+            sourceId: 'arma-elemental',
+            sourceKind: 'spell',
+            name: 'Arma Elemental',
+            bonuses: [],
+            bonusDamageDice: [{ formula: '1d4', damageType: 'Ígneo' }],
+            activatedAt: '2026-12-15T00:00:00.000Z',
+          },
+          {
+            id: 'fx-cadencia',
+            sourceId: 'ocultista-cadencia-magica',
+            sourceKind: 'talent',
+            name: 'Cadência Mágica de Combate',
+            bonuses: [],
+            useSpellcastingAttrForWeapons: true,
+            activatedAt: '2026-12-15T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    const sword = withCombatEffects.computed.attacks[0]!;
+    // Alcance base corpo a corpo 1,5 m + 1,5 m (Inflar) = 3 m (+1,5 m)
+    expect(sword.range).toBe('3 m (+1,5 m)');
+    expect(sword.rangeBoosted).toBe(true);
+    // Cadência Mágica troca FOR (+3) por INT (+2) -> ataque 2 + 2 (prof) = +4, dano 1d8+2
+    expect(sword.attackAttribute).toBe('INT');
+    expect(sword.attackBonus).toBe(4);
+    expect(sword.damageFormula).toBe('1d8+2');
+    // Arma Elemental adiciona 1d4 Ígneo
+    expect(sword.extraDamageDice).toEqual([
+      { formula: '1d4', damageType: 'Ígneo', sourceName: 'Arma Elemental' },
+    ]);
+  });
 });

@@ -120,11 +120,26 @@ export const diceRollGroupSchema = z.object({
   subtotal: z.number(),
 });
 
+export const bonusDieSpecSchema = z.object({
+  formula: z.string().min(1),
+  label: z.string().optional(),
+});
+
+export const bonusDieRollResultSchema = z.object({
+  label: z.string(),
+  formula: z.string(),
+  rolls: z.array(z.number()),
+  subtotal: z.number(),
+});
+
 export const diceRollRequestSchema = z.object({
   label: z.string().min(1),
   kind: diceKindSchema,
   modifier: z.number(),
   advantage: z.enum(['normal', 'advantage', 'disadvantage']).optional(),
+  extraAdvantageDice: z.number().int().min(0).max(5).optional(),
+  bonusDice: z.array(bonusDieSpecSchema).optional(),
+  appliedEffectLabels: z.array(z.string()).optional(),
   attributeUsed: attributeKeySchema.optional(),
   amplifyThreshold: z.number().int().min(1).max(20).optional(),
   diceCount: z.number().int().min(1).max(100).optional(),
@@ -132,6 +147,7 @@ export const diceRollRequestSchema = z.object({
   damageDiceFormula: z.string().optional(),
   damageType: z.string().optional(),
   amplifyDamageFormula: z.string().optional(),
+  extraDamageDice: z.array(bonusDieSpecSchema).optional(),
   attackRollValue: z.number().int().optional(),
   attackNaturalD20: z.number().int().min(1).max(20).optional(),
   includeAmplifyDamage: z.boolean().optional(),
@@ -149,6 +165,8 @@ export const catharsisRequestSchema = z.object({
     rolls: z.array(z.number()),
     rollSets: z.array(z.array(z.number())).optional(),
     diceGroups: z.array(diceRollGroupSchema).optional(),
+    bonusDiceRolls: z.array(bonusDieRollResultSchema).optional(),
+    appliedEffectLabels: z.array(z.string()).optional(),
     chosenRoll: z.number(),
     modifier: z.number(),
     catharsisInterventions: z.array(
@@ -166,6 +184,7 @@ export const catharsisRequestSchema = z.object({
     amplifyDamageFormula: z.string().optional(),
     damageDiceFormula: z.string().optional(),
     damageType: z.string().optional(),
+    extraDamageDice: z.array(bonusDieSpecSchema).optional(),
     attackRollValue: z.number().int().optional(),
     advantage: z.enum(['normal', 'advantage', 'disadvantage']),
   }),

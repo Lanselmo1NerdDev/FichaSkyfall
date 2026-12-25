@@ -24,7 +24,8 @@ export function JoinCampaignPage() {
   const [preview, setPreview] = useState<CampaignInvitePreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [showAuth, setShowAuth] = useState(false);
 
   useEffect(() => {
@@ -34,15 +35,17 @@ export function JoinCampaignPage() {
     }
     let active = true;
     setLoading(true);
+    setPreviewError(null);
+    setJoinError(null);
     getInvitePreview(token)
       .then((data) => {
         if (!active) return;
         setPreview(data);
-        if (!data) setError('Convite inválido ou expirado.');
+        if (!data) setPreviewError('Convite inválido ou expirado.');
       })
       .catch((err) => {
         if (!active) return;
-        setError(
+        setPreviewError(
           err instanceof Error ? err.message : 'Erro ao validar convite.'
         );
       })
@@ -56,17 +59,18 @@ export function JoinCampaignPage() {
 
   const handleJoin = async () => {
     if (!token) return;
-    if (!user) {
+    const currentUser = useAuthStore.getState().user ?? user;
+    if (!currentUser) {
       setShowAuth(true);
       return;
     }
     setJoining(true);
-    setError(null);
+    setJoinError(null);
     try {
       const res = await joinCampaignByToken(token);
       navigate(`/campanhas/${res.campaignId}`);
     } catch (err) {
-      setError(
+      setJoinError(
         err instanceof Error ? err.message : 'Erro ao entrar na campanha.'
       );
     } finally {
@@ -104,13 +108,13 @@ export function JoinCampaignPage() {
     );
   }
 
-  if (error || !preview) {
+  if (previewError || !preview) {
     return (
       <div className="max-w-lg mx-auto rounded-xl border border-border bg-surface p-8 text-center space-y-4">
         <h1 className="font-display text-xl font-bold text-danger">
           Convite indisponível
         </h1>
-        <p className="text-sm text-muted">{error ?? 'Link inválido.'}</p>
+        <p className="text-sm text-muted">{previewError ?? 'Link inválido.'}</p>
         <Link
           to="/campanhas"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground text-xs font-semibold"
@@ -167,16 +171,23 @@ export function JoinCampaignPage() {
           Esta campanha está arquivada e não aceita novos jogadores.
         </div>
       ) : (
-        <button
-          type="button"
-          disabled={joining}
-          onClick={() => void handleJoin()}
-          className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-semibold cursor-pointer disabled:opacity-50"
-        >
-          {joining && <Loader2 className="w-4 h-4 animate-spin" />}
-          {user ? 'Entrar na Campanha' : 'Fazer Login e Entrar na Campanha'}
-          <ArrowRight className="w-4 h-4" />
-        </button>
+        <div className="space-y-3">
+          {joinError && (
+            <div className="rounded-md border border-danger/50 bg-danger/10 p-3 text-xs text-danger">
+              {joinError}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={joining}
+            onClick={() => void handleJoin()}
+            className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {joining && <Loader2 className="w-4 h-4 animate-spin" />}
+            {user ? 'Entrar na Campanha' : 'Fazer Login e Entrar na Campanha'}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
       )}
 
       {showAuth && (

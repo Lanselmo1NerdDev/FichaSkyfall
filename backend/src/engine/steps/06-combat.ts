@@ -207,11 +207,47 @@ export function computeCombatStep(
     'arma_regional',
   ]);
 
+  const activeEffects = sheet.session.activeEffects ?? [];
+  const totalMeleeReachBonus = activeEffects.reduce(
+    (sum, effect) =>
+      sum + (typeof effect.meleeReachBonus === 'number' ? effect.meleeReachBonus : 0),
+    0
+  );
+  const useSpellcastingAttrForWeapons = activeEffects.some(
+    (effect) => Boolean(effect.useSpellcastingAttrForWeapons)
+  );
+
+  const formatMeters = (val: number): string => {
+    const rounded = Math.round(val * 10) / 10;
+    return String(rounded).replace('.', ',');
+  };
+
+  const computeBoostedMeleeRange = (
+    rawRange: string | undefined,
+    bonusMeters: number
+  ): string => {
+    const bonusStr = `+${formatMeters(bonusMeters)} m`;
+    if (rawRange) {
+      const mMatch = rawRange.match(/(\d+(?:[.,]\d+)?)\s*m/i);
+      if (mMatch?.[1]) {
+        const baseMeters = Number.parseFloat(mMatch[1].replace(',', '.'));
+        if (Number.isFinite(baseMeters)) {
+          return `${formatMeters(baseMeters + bonusMeters)} m (${bonusStr})`;
+        }
+      }
+      return `${rawRange} (${bonusStr})`;
+    }
+    return `${formatMeters(1.5 + bonusMeters)} m (${bonusStr})`;
+  };
+
   const attacks: ComputedAttack[] = sheet.inventory
     .filter((item) => weaponCategories.has(item.category) && item.damage)
     .map((item) => {
       const isRanged = Boolean(item.isRanged);
-      const attr: AttributeKey = isRanged ? 'DES' : 'FOR';
+      const defaultAttr: AttributeKey = isRanged ? 'DES' : 'FOR';
+      const attr: AttributeKey = useSpellcastingAttrForWeapons
+        ? spellAttr
+        : defaultAttr;
       const isProficient = isProficientWithEquipmentCategory(
         item.category,
         item.name,
@@ -254,6 +290,21 @@ export function computeCombatStep(
         item.manualStats?.damage ??
         `${item.damage}${flatDamageBonus !== 0 ? sign : ''}`;
 
+      const extraDamageDice = activeEffects.flatMap((effect) =>
+        (effect.bonusDamageDice ?? [])
+          .filter((d) => !(d.meleeOnly && isRanged) && !(d.rangedOnly && !isRanged))
+          .map((d) => ({
+            formula: d.formula,
+            damageType: d.damageType,
+            sourceName: effect.name,
+          }))
+      );
+
+      const rangeBoosted = !isRanged && totalMeleeReachBonus > 0;
+      const resolvedRange = rangeBoosted
+        ? computeBoostedMeleeRange(item.range, totalMeleeReachBonus)
+        : item.range;
+
       return {
         itemInstanceId: item.instanceId,
         name: item.name,
@@ -262,7 +313,10 @@ export function computeCombatStep(
         isProficient,
         damageFormula,
         damageType: item.damageType,
-        range: item.range,
+        range: resolvedRange,
+        ...(rangeBoosted ? { rangeBoosted: true } : {}),
+        isRanged,
+        ...(extraDamageDice.length > 0 ? { extraDamageDice } : {}),
         descriptors: item.descriptors,
         amplifyNote,
         amplifyThreshold: powerfulAttack?.threshold,

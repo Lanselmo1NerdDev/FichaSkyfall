@@ -286,6 +286,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
   v_uid uuid := auth.uid();
   v_campaign public.campaigns%ROWTYPE;
