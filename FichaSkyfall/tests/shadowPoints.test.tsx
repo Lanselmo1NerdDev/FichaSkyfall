@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { SkyfallSheet } from '@/types';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import type { SkyfallSheet, StoredSkyfallSheet } from '@/types';
 import { CORE_SKILLS } from '@/data';
+import { setRulesApiFetch } from '@/services';
+import { useSheetsStore } from '@/store/useSheetsStore';
+import { SheetPage } from '@/pages/SheetPage';
 import { VitalsAndTrackers } from '@/components/sheet/VitalsAndTrackers';
+import {
+  ShadowConsumptionOverlay,
+  getShadowStageMeta,
+} from '@/components/sheet/ShadowConsumptionOverlay';
 
 function makeSkillsRecord(): SkyfallSheet['computed']['skills'] {
   const skills = {} as SkyfallSheet['computed']['skills'];
@@ -234,5 +242,81 @@ describe('VitalsAndTrackers — Pontos de Sombra (5/5 diminuindo conforme usa)',
     expect(
       screen.getByText(/não recupera PV por fontes mágicas/i)
     ).toBeInTheDocument();
+  });
+});
+
+describe('ShadowConsumptionOverlay — Consumo visual progressivo da ficha pela Sombra', () => {
+  afterEach(() => {
+    cleanup();
+    document.documentElement.removeAttribute('data-shadow-level');
+    document.documentElement.removeAttribute('data-sheet-palette');
+    document.documentElement.classList.remove('dark', 'light');
+    setRulesApiFetch(null);
+  });
+
+  it('não renderiza overlay quando a ficha está com 5/5 de Sombra (0 gastos)', () => {
+    render(<ShadowConsumptionOverlay shadowPointsSpent={0} />);
+    expect(screen.queryByTestId('shadow-consumption-overlay')).not.toBeInTheDocument();
+    expect(getShadowStageMeta(0)).toMatchObject({ level: 0, remaining: 5 });
+  });
+
+  it('progride gradualmente pelos estágios 1 a 5 e revela os olhos d’A Sombra a partir do estágio 2', () => {
+    const { rerender } = render(<ShadowConsumptionOverlay shadowPointsSpent={1} />);
+    expect(screen.getByTestId('shadow-consumption-overlay')).toHaveAttribute(
+      'data-shadow-stage',
+      '1'
+    );
+    expect(screen.queryByTestId('shadow-entity-eyes')).not.toBeInTheDocument();
+
+    for (const stage of [2, 3, 4, 5] as const) {
+      rerender(<ShadowConsumptionOverlay shadowPointsSpent={stage} />);
+      expect(screen.getByTestId('shadow-consumption-overlay')).toHaveAttribute(
+        'data-shadow-stage',
+        String(stage)
+      );
+      expect(screen.getByTestId('shadow-entity-eyes')).toBeInTheDocument();
+    }
+  });
+
+  it('aplica data-shadow-level no html independente da paleta e do modo claro/escuro e limpa ao sair da ficha', () => {
+    const sheet: SkyfallSheet = {
+      ...makeSheet(4),
+      colorScheme: 'glacial-crystal',
+    };
+    const { computed: _c, appliedBonuses: _b, ...rest } = sheet;
+    const stored: StoredSkyfallSheet = { ...rest, __stripped__: true };
+    useSheetsStore.setState({
+      sheets: { [sheet.id]: stored },
+      computedCache: { [sheet.id]: sheet },
+      activeSheetId: sheet.id,
+      engineError: null,
+    });
+    document.documentElement.classList.add('light');
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={[`/ficha/${sheet.id}`]}>
+        <Routes>
+          <Route path="/ficha/:id" element={<SheetPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(document.documentElement.getAttribute('data-sheet-palette')).toBe(
+      'glacial-crystal'
+    );
+    expect(document.documentElement.getAttribute('data-shadow-level')).toBe('4');
+    expect(screen.getByTestId('shadow-consumption-overlay')).toHaveAttribute(
+      'data-shadow-stage',
+      '4'
+    );
+
+    // Também funciona em modo escuro com qualquer outra paleta
+    document.documentElement.classList.remove('light');
+    document.documentElement.classList.add('dark');
+    expect(document.documentElement.getAttribute('data-shadow-level')).toBe('4');
+
+    unmount();
+    expect(document.documentElement.getAttribute('data-shadow-level')).toBeNull();
+    expect(document.documentElement.getAttribute('data-sheet-palette')).toBeNull();
   });
 });

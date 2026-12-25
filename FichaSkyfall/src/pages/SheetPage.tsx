@@ -57,6 +57,10 @@ import { EditOverridesDrawer } from '@/components/sheet/EditOverridesDrawer';
 import { PdfExportModal } from '@/components/sheet/PdfExportModal';
 import { Roll20Modal } from '@/components/sheet/Roll20Modal';
 import { SheetColorSchemeModal } from '@/components/sheet/SheetColorSchemeModal';
+import {
+  ShadowConsumptionOverlay,
+  clampShadowSpentLevel,
+} from '@/components/sheet/ShadowConsumptionOverlay';
 import { LevelUpModal } from '@/components/level-up/LevelUpModal';
 import {
   DiamondDivider,
@@ -156,6 +160,7 @@ export function SheetPage() {
     ? sheet.colorScheme
     : 'default';
   const activeColorSchemeMeta = getSheetColorScheme(activeColorScheme);
+  const shadowSpentLevel = clampShadowSpentLevel(sheet?.session.shadowPointsSpent);
 
   // Aplica a paleta escolhida na página inteira (navbar, fundo, rolador de dados e modais)
   // enquanto esta ficha estiver aberta, e restaura automaticamente as cores padrão ao sair da ficha.
@@ -173,6 +178,23 @@ export function SheetPage() {
       document.documentElement.removeAttribute('data-sheet-palette');
     };
   }, [activeColorScheme]);
+
+  // Aplica o consumo progressivo da Sombra na página inteira (1..5 pontos gastos),
+  // independente da paleta da ficha ou do modo claro/escuro, restaurando ao sair da ficha.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (shadowSpentLevel <= 0) {
+      document.documentElement.removeAttribute('data-shadow-level');
+    } else {
+      document.documentElement.setAttribute(
+        'data-shadow-level',
+        String(shadowSpentLevel)
+      );
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-shadow-level');
+    };
+  }, [shadowSpentLevel]);
   const isRoll20Connected =
     roll20Enabled &&
     roll20Status.extensionDetected &&
@@ -593,8 +615,12 @@ export function SheetPage() {
     <div
       data-testid="sheet-color-scope"
       data-sheet-palette={activeColorScheme}
+      data-shadow-level={shadowSpentLevel}
       className="space-y-5 relative"
     >
+      {/* Camada visual progressiva da Sombra (Livro Básico de Skyfall RPG) */}
+      <ShadowConsumptionOverlay shadowPointsSpent={shadowSpentLevel} />
+
       {effectToast && (
         <div
           role="status"
