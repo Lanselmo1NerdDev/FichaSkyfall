@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Flame, Minus, Plus, Shield, Skull, Sparkles, X } from 'lucide-react';
 import { dataRegistry, summarizeActiveEffectBadges } from '@/data';
 import { useDiceStore } from '@/store/useDiceStore';
-import { SkyfallDisplayText } from '@/components/ui/SkyfallOrnaments';
+import { DiamondDivider, SkyfallDisplayText } from '@/components/ui/SkyfallOrnaments';
 import type { SkyfallSheet } from '@/types';
 
 interface Props {
@@ -140,7 +140,19 @@ export function VitalsAndTrackers({
 }: Props) {
   const { roll } = useDiceStore();
   const [showConditions, setShowConditions] = useState(false);
+  const [pendingShadowRemaining, setPendingShadowRemaining] = useState<number | null>(null);
   const allConditions = dataRegistry.getConditions();
+
+  useEffect(() => {
+    if (pendingShadowRemaining === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingShadowRemaining(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingShadowRemaining]);
 
   const { session, computed } = sheet;
   const activeEffects = session.activeEffects ?? [];
@@ -168,6 +180,7 @@ export function VitalsAndTrackers({
       : 0;
 
   const hitDiceRemaining = computed.totalHitDice - session.hitDiceUsed;
+  const shadowPointsRemaining = Math.max(0, Math.min(5, 5 - session.shadowPointsSpent));
 
   const patchSession = (patch: Partial<SkyfallSheet['session']>) => {
     onUpdate({
@@ -533,28 +546,39 @@ export function VitalsAndTrackers({
             </div>
           </div>
 
-          {/* Pontos de Sombra (5 irreversíveis) */}
+          {/* Pontos de Sombra (começa em 5/5 e diminui irreversivelmente conforme usa) */}
           <div className="flex items-center justify-between md:justify-center gap-3 md:border-x md:border-border/60 md:px-4">
             <span className="text-[11px] font-semibold text-muted flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-primary dark:text-accent" /> Sombra (
-              {session.shadowPointsSpent}/5)
+              {shadowPointsRemaining}/5)
             </span>
             <div className="flex gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
                   type="button"
-                  onClick={() =>
-                    patchSession({
-                      shadowPointsSpent: session.shadowPointsSpent === n ? n - 1 : n,
-                    })
-                  }
+                  aria-label={`Ponto de Sombra ${n}`}
+                  aria-pressed={n <= shadowPointsRemaining}
+                  onClick={() => {
+                    const nextRemaining = shadowPointsRemaining === n ? n - 1 : n;
+                    if (nextRemaining < shadowPointsRemaining) {
+                      setPendingShadowRemaining(nextRemaining);
+                    } else {
+                      patchSession({
+                        shadowPointsSpent: 5 - nextRemaining,
+                      });
+                    }
+                  }}
                   className={`w-5 h-5 rounded-full border transition cursor-pointer ${
-                    n <= session.shadowPointsSpent
+                    n <= shadowPointsRemaining
                       ? 'bg-purple-600 border-purple-300'
                       : 'bg-surface-elevated border-border hover:border-purple-400'
                   }`}
-                  title={`Ponto de Sombra ${n}`}
+                  title={
+                    shadowPointsRemaining === n
+                      ? `Usar 1 Ponto de Sombra (${n - 1}/5 restantes)`
+                      : `Definir Pontos de Sombra em ${n}/5`
+                  }
                 />
               ))}
             </div>
@@ -591,8 +615,8 @@ export function VitalsAndTrackers({
           <p className="text-[11px] text-primary dark:text-purple-300 font-semibold flex items-center gap-1 pt-1 border-t border-border/50">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             {computed.shadowHealingStatus === 'blocked'
-              ? '5 Pontos de Sombra gastos: não recupera PV por fontes mágicas!'
-              : '3+ Pontos de Sombra gastos: cura mágica reduzida à metade.'}
+              ? 'Sombra em 0/5 (5 pontos gastos): não recupera PV por fontes mágicas!'
+              : `Sombra em ${shadowPointsRemaining}/5 (${session.shadowPointsSpent} pontos gastos): cura mágica reduzida à metade.`}
           </p>
         )}
       </div>
@@ -735,6 +759,91 @@ export function VitalsAndTrackers({
           </div>
         )}
       </div>
+
+      {/* Modal de confirmação para gastar Ponto de Sombra */}
+      {pendingShadowRemaining !== null && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shadow-confirm-modal-title"
+          onClick={() => setPendingShadowRemaining(null)}
+        >
+          <div
+            className="skyfall-card w-full max-w-md rounded-xl shadow-2xl overflow-hidden border border-purple-500/40"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="px-5 pt-4 pb-3 space-y-3 bg-surface">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-purple-500 dark:text-purple-300 shrink-0" />
+                  <h2
+                    id="shadow-confirm-modal-title"
+                    className="text-base sm:text-lg font-extrabold text-primary dark:text-accent truncate"
+                  >
+                    <SkyfallDisplayText text="Ceder Ponto de Sombra" />
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingShadowRemaining(null)}
+                  aria-label="Fechar confirmação de Sombra"
+                  className="p-1 text-muted hover:text-foreground cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <DiamondDivider className="opacity-65" />
+            </header>
+
+            <div className="px-5 py-4 space-y-3 bg-surface">
+              <p className="text-sm font-medium text-foreground leading-relaxed">
+                Tem certeza que deseja ceder uma parte da sua sombra para a Mãe do Coração Ardente?
+              </p>
+              <p className="text-xs text-muted">
+                Pontos de Sombra:{' '}
+                <strong className="text-foreground tabular-nums">
+                  {shadowPointsRemaining}/5 → {pendingShadowRemaining}/5
+                </strong>
+              </p>
+              {pendingShadowRemaining === 0 ? (
+                <p className="text-xs text-primary dark:text-purple-300 font-semibold flex items-center gap-1.5 rounded-md border border-purple-500/35 bg-purple-500/10 px-3 py-2">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Ao chegar em 0/5, você não poderá mais recuperar PV por fontes mágicas!
+                </p>
+              ) : pendingShadowRemaining <= 2 ? (
+                <p className="text-xs text-primary dark:text-purple-300 font-semibold flex items-center gap-1.5 rounded-md border border-purple-500/35 bg-purple-500/10 px-3 py-2">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Com 2/5 ou menos de Sombra, sua cura mágica é reduzida à metade.
+                </p>
+              ) : null}
+            </div>
+
+            <footer className="px-5 py-3 border-t border-border bg-surface-elevated/60 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingShadowRemaining(null)}
+                className="px-4 py-1.5 rounded-md border border-border bg-surface text-xs font-semibold text-muted hover:text-foreground hover:border-primary/40 dark:hover:border-accent/40 transition cursor-pointer"
+              >
+                Não
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  patchSession({
+                    shadowPointsSpent: 5 - pendingShadowRemaining,
+                  });
+                  setPendingShadowRemaining(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-md bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Sim
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

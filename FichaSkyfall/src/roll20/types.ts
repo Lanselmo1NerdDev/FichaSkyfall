@@ -16,7 +16,7 @@ export interface Roll20VitalsSyncSettings {
   syncEp: boolean;
   /** Soma PE Temporário em `character_enfase_atual` (ex.: 12/10) e grava `character_enfase_temporaria`. */
   syncTempEp: boolean;
-  /** Barra 3 do Token (`pontos_de_sombra` 0..5) + checkboxes `shadowcheck_um..cinco`. */
+  /** Barra 3 do Token (`pontos_de_sombra` 5..0 restantes) + checkboxes `shadowcheck_um..cinco` (gastos). */
   syncShadow: boolean;
   /** Escuta alterações feitas no Roll20 (ex.: Mestre editando barras do Token) e reflete no FichaSkyfall. */
   bidirectional: boolean;

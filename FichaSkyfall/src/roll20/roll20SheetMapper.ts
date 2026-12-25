@@ -105,7 +105,7 @@ export const ROLL20_SESSION_STATE_ATTRS = new Set<string>([
  * Gera a lista exata de atributos do Roll20 para sincronização das 3 Barras do Token e da ficha:
  * - Barra 1 (`pvatuais`): `currentHp + tempHp` / `maxHp` (ex.: 12/10) + `pontosdevida` + `pvtemporario`
  * - Barra 2 (`character_enfase_atual`): `currentEp + tempEp` / `maxEp` (ex.: 12/10) + `character_enfase_final` + `character_enfase_temporaria`
- * - Barra 3 (`pontos_de_sombra`): `shadowPointsSpent` / `5` + checkboxes `shadowcheck_um..cinco`
+ * - Barra 3 (`pontos_de_sombra`): `5 - shadowPointsSpent` / `5` (restantes) + checkboxes `shadowcheck_um..cinco` (gastos)
  */
 export function buildRoll20VitalsAttributes(
   vitals: Roll20VitalsPayload,
@@ -163,13 +163,14 @@ export function buildRoll20VitalsAttributes(
 
   if (settings.syncShadow) {
     const spent = Math.max(0, Math.min(5, Math.floor(vitals.shadowPointsSpent)));
-    // Barra 3 do Token: contador numérico 0..5
+    const remaining = 5 - spent;
+    // Barra 3 do Token: Pontos de Sombra restantes (começa em 5/5 e diminui conforme usa)
     attrs.push({
       name: 'pontos_de_sombra',
-      current: String(spent),
+      current: String(remaining),
       max: '5',
     });
-    // Checkboxes visuais na ficha oficial CapyCat
+    // Checkboxes visuais na ficha oficial CapyCat (cada caixa marcada = 1 ponto gasto)
     SHADOW_CHECKBOX_NAMES.forEach((name, idx) => {
       attrs.push({
         name,

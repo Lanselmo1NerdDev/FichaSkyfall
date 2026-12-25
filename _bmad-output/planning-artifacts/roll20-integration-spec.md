@@ -155,13 +155,13 @@ Diferente do D&D 5e OGL (que guarda `current` e `max` juntos em um único atribu
 | **Barra 2 (PE)** | PE Atual + PE Temporário / PE Máximo | `syncEp` + `syncTempEp` | `character_enfase_atual` | **`String(currentEp + (syncTempEp ? tempEp : 0))`** *(ex.: `12/10`)* | **`String(maxEp)`** |
 | — *(ficha)* | PE Máximo (campo visível) | `syncEp` | `character_enfase_final` | `String(maxEp)` | `""` |
 | — *(auxiliar)* | PE Temporário (referência/bidirecional) | `syncTempEp` | `character_enfase_temporaria` | `String(tempEp)` | `String(tempEp)` |
-| **Barra 3 (Sombra)** | Pontos de Sombra (`0..5`) | `syncShadow` | `pontos_de_sombra` *(numérico para Barra 3)* | **`String(shadowPointsSpent)`** *(ex.: `3/5`)* | **`"5"`** |
-| — *(ficha)* | Pontos de Sombra (5 checkboxes visuais) | `syncShadow` | `shadowcheck_um`..`shadowcheck_cinco` | `"on"` se `i <= shadowPointsSpent`, senão `"0"` | `""` |
+| **Barra 3 (Sombra)** | Pontos de Sombra restantes (`5..0`) | `syncShadow` | `pontos_de_sombra` *(numérico para Barra 3)* | **`String(5 - shadowPointsSpent)`** *(começa em `5/5` e diminui conforme usa, ex.: `2/5` após 3 gastos)* | **`"5"`** |
+| — *(ficha)* | Pontos de Sombra (5 checkboxes visuais) | `syncShadow` | `shadowcheck_um`..`shadowcheck_cinco` | `"on"` se `i <= shadowPointsSpent` (gastos), senão `"0"` | `""` |
 
 > **Por que esta combinação funciona tão bem nas 3 Barras do Token no Roll20?**
 > - **Barra 1 (`pvatuais`):** soma automaticamente `tempHp` no `current` quando `syncTempHp` está ligado (ex.: `12 / 10`), mantendo `pvtemporario` e `pontosdevida` sincronizados na ficha.
 > - **Barra 2 (`character_enfase_atual`):** soma automaticamente `tempEp` no `current` quando `syncTempEp` está ligado (ex.: `12 / 10`), mantendo `character_enfase_final` na ficha e `character_enfase_temporaria` guardado para separação precisa.
-> - **Barra 3 (`pontos_de_sombra`):** resolve a limitação dos 5 checkboxes separados da ficha oficial criando um contador numérico `0..5` vinculável à Barra 3 do Token, mantendo todos os 5 checkboxes `shadowcheck_um`..`cinco` marcados na ficha!
+> - **Barra 3 (`pontos_de_sombra`):** resolve a limitação dos 5 checkboxes separados da ficha oficial criando um contador numérico `5..0` restantes vinculável à Barra 3 do Token (começando em `5/5` e diminuindo conforme usa), mantendo os 5 checkboxes `shadowcheck_um`..`cinco` marcados conforme gastos na ficha!
 
 ### 4.3 Arquitetura do HP Sync: Fase 1 (Unidirecional) → Fase 2 (Bidirecional)
 

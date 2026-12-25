@@ -486,7 +486,7 @@ describe('Roll20 Vitals Sync (3 Barras: PV+Temp, PE+Temp e Pontos de Sombra)', (
     shadowPointsSpent: 3,
   };
 
-  it('soma temporários no atual (ex.: 12/10) nas Barras 1 e 2 e popula pontos_de_sombra (3/5) na Barra 3 + checkboxes', () => {
+  it('soma temporários no atual (ex.: 12/10) nas Barras 1 e 2 e popula pontos_de_sombra restantes (2/5 após 3 gastos) na Barra 3 + checkboxes', () => {
     const attrs = buildRoll20VitalsAttributes(
       sampleVitals,
       DEFAULT_ROLL20_VITALS_SETTINGS
@@ -511,15 +511,34 @@ describe('Roll20 Vitals Sync (3 Barras: PV+Temp, PE+Temp e Pontos de Sombra)', (
       max: '2',
     });
 
-    // Barra 3: Pontos de Sombra (3/5) + checkboxes oficiais
+    // Barra 3: Pontos de Sombra restantes (5 - 3 = 2/5) + checkboxes oficiais (3 gastos marcados)
     expect(byName.get('pontos_de_sombra')).toEqual({
       name: 'pontos_de_sombra',
-      current: '3',
+      current: '2',
       max: '5',
     });
     expect(byName.get('shadowcheck_um')?.current).toBe('on');
     expect(byName.get('shadowcheck_dois')?.current).toBe('on');
     expect(byName.get('shadowcheck_tres')?.current).toBe('on');
+    expect(byName.get('shadowcheck_quatro')?.current).toBe('0');
+    expect(byName.get('shadowcheck_cinco')?.current).toBe('0');
+  });
+
+  it('inicia ficha nova (0 gastos) com 5/5 pontos_de_sombra e todos os checkboxes desmarcados', () => {
+    const attrs = buildRoll20VitalsAttributes(
+      { ...sampleVitals, shadowPointsSpent: 0 },
+      DEFAULT_ROLL20_VITALS_SETTINGS
+    );
+    const byName = new Map(attrs.map((a) => [a.name, a]));
+
+    expect(byName.get('pontos_de_sombra')).toEqual({
+      name: 'pontos_de_sombra',
+      current: '5',
+      max: '5',
+    });
+    expect(byName.get('shadowcheck_um')?.current).toBe('0');
+    expect(byName.get('shadowcheck_dois')?.current).toBe('0');
+    expect(byName.get('shadowcheck_tres')?.current).toBe('0');
     expect(byName.get('shadowcheck_quatro')?.current).toBe('0');
     expect(byName.get('shadowcheck_cinco')?.current).toBe('0');
   });
