@@ -30,7 +30,7 @@ function VitalEmblem({
   return (
     <div
       aria-hidden="true"
-      className={`relative shrink-0 w-14 h-[60px] sm:w-[62px] sm:h-[66px] select-none transition-transform duration-200 ${
+      className={`skyfall-vital-emblem relative shrink-0 w-14 h-[60px] sm:w-[62px] sm:h-[66px] select-none transition-transform duration-200 ${
         critical ? 'scale-[1.03]' : ''
       }`}
     >
@@ -330,7 +330,7 @@ export function VitalsAndTrackers({
                   )}
 
                   {/* Leitura central em alto contraste */}
-                  <div className="relative z-10 flex items-baseline justify-center gap-1.5 pr-4 text-[#fff9fb] [text-shadow:0_1px_4px_rgba(18,4,10,0.95)] select-none">
+                  <div className="relative z-10 flex items-baseline justify-center gap-1.5 text-[#fff9fb] [text-shadow:0_1px_4px_rgba(18,4,10,0.95)] select-none">
                     <span className="font-display text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] text-crimson-ribbon">
                       PV
                     </span>
@@ -448,7 +448,7 @@ export function VitalsAndTrackers({
                   )}
 
                   {/* Leitura central em alto contraste */}
-                  <div className="relative z-10 flex items-baseline justify-center gap-1.5 pr-4 text-[#fcf8fb] [text-shadow:0_1px_4px_rgba(18,5,18,0.95)] select-none">
+                  <div className="relative z-10 flex items-baseline justify-center gap-1.5 text-[#fcf8fb] [text-shadow:0_1px_4px_rgba(18,5,18,0.95)] select-none">
                     <span className="font-display text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] text-plum-ribbon">
                       PE
                     </span>
@@ -799,6 +799,9 @@ export function VitalsAndTrackers({
             <div className="px-5 py-4 space-y-3 bg-surface">
               <p className="text-sm font-medium text-foreground leading-relaxed">
                 Tem certeza que deseja ceder uma parte da sua sombra para a Mãe do Coração Ardente?
+              </p>
+              <p className="font-book italic text-xs text-muted">
+                “Afinal de contas, qual uso você tem para sua sombra?”
               </p>
               <p className="text-xs text-muted">
                 Pontos de Sombra:{' '}
