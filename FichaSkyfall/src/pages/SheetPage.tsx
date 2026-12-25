@@ -11,6 +11,7 @@ import {
   FileDown,
   Loader2,
   Radio,
+  Settings,
   Sparkles,
   Undo2,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import {
   upsertCloudSheet,
 } from '@/services';
 import {
+  pingRoll20Extension,
   sendAbilityCardToRoll20,
   sendSpellCardToRoll20,
   subscribeToRoll20Vitals,
@@ -75,6 +77,9 @@ export function SheetPage() {
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showRoll20, setShowRoll20] = useState(false);
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
+  const settingsMenuRef = useRef<HTMLDivElement | null>(null);
+  const effectToastTimerRef = useRef<number | null>(null);
   const {
     enabled: roll20Enabled,
     whisper: roll20Whisper,
@@ -82,6 +87,7 @@ export function SheetPage() {
     linkedCharacters: roll20LinkedChars,
     bridgeStatus: roll20Status,
     initBridge: initRoll20Bridge,
+    setEnabled: setRoll20Enabled,
     markVitalsSynced,
   } = useRoll20Store();
   const suppressRoll20SyncUntilRef = useRef(0);
@@ -144,7 +150,35 @@ export function SheetPage() {
 
   useEffect(() => {
     initRoll20Bridge();
+    return () => {
+      if (effectToastTimerRef.current !== null) {
+        window.clearTimeout(effectToastTimerRef.current);
+      }
+    };
   }, [initRoll20Bridge]);
+
+  useEffect(() => {
+    if (!showSettingsMenu) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        settingsMenuRef.current &&
+        !settingsMenuRef.current.contains(event.target as Node)
+      ) {
+        setShowSettingsMenu(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowSettingsMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showSettingsMenu]);
 
   // Sincronização automática das 3 Barras (PV+Temp, PE+Temp, Sombra) FichaSkyfall -> Roll20
   useEffect(() => {
@@ -362,7 +396,11 @@ export function SheetPage() {
 
   const showEffectNotification = (message: string) => {
     setEffectToast(message);
-    window.setTimeout(() => {
+    if (effectToastTimerRef.current !== null) {
+      window.clearTimeout(effectToastTimerRef.current);
+    }
+    effectToastTimerRef.current = window.setTimeout(() => {
+      effectToastTimerRef.current = null;
       setEffectToast((prev) => (prev === message ? null : prev));
     }, 3000);
   };
@@ -532,7 +570,7 @@ export function SheetPage() {
       )}
 
       {/* Cabeçalho da Ficha */}
-      <header className="skyfall-card rounded-xl p-4 sm:p-6 space-y-4">
+      <header className="skyfall-card relative z-20 rounded-xl p-4 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
             <ShatteredBadge className="w-12 h-14 text-lg shrink-0">
@@ -575,23 +613,6 @@ export function SheetPage() {
               <ArrowUpCircle className="w-4 h-4" /> Subir Nível
             </button>
 
-            {sheet.level > 1 && (
-              <button
-                type="button"
-                disabled={reverting}
-                onClick={() => void handleRevertLevel()}
-                title="Reverter último nível"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold text-muted hover:text-foreground cursor-pointer disabled:opacity-40"
-              >
-                {reverting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Undo2 className="w-3.5 h-3.5" />
-                )}
-                Reverter
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setShowRest(true)}
@@ -600,66 +621,168 @@ export function SheetPage() {
               <BedDouble className="w-4 h-4 text-primary dark:text-accent" /> Descanso
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowEdit(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-primary dark:hover:border-accent cursor-pointer"
-            >
-              <Edit3 className="w-4 h-4 text-primary dark:text-accent" /> Edição Livre
-            </button>
-
-            {user && isSupabaseConfigured() && (
+            <div className="relative" ref={settingsMenuRef}>
               <button
                 type="button"
-                disabled={syncing}
-                onClick={() => void handleManualCloudSync()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold hover:border-primary dark:hover:border-accent cursor-pointer disabled:opacity-50"
-              >
-                {syncing ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-accent" />
-                ) : syncSavedToast ? (
-                  <Check className="w-4 h-4 text-accent" />
-                ) : (
-                  <CloudUpload className="w-4 h-4 text-accent" />
-                )}
-                {syncSavedToast ? 'Sincronizado' : 'Nuvem'}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowRoll20(true)}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold cursor-pointer transition ${
-                isRoll20Connected
-                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                  : 'border-border bg-surface-elevated text-foreground hover:border-primary dark:hover:border-accent'
-              }`}
-              title={
-                isRoll20Connected
-                  ? 'Roll20 conectado — configurar ponte, 3 barras ou exportar ficha'
-                  : 'Integrar ou exportar ficha para o Roll20'
-              }
-            >
-              <Radio
-                className={`w-4 h-4 ${
+                onClick={() => setShowSettingsMenu((prev) => !prev)}
+                aria-label="Opções e configurações da ficha"
+                aria-haspopup="menu"
+                aria-expanded={showSettingsMenu}
+                title={
                   isRoll20Connected
-                    ? 'text-emerald-500'
-                    : 'text-primary dark:text-accent'
+                    ? 'Opções da ficha (Roll20 conectado)'
+                    : 'Opções da ficha'
+                }
+                className={`relative inline-flex items-center justify-center rounded-md border p-2 text-xs font-semibold cursor-pointer transition ${
+                  showSettingsMenu
+                    ? 'border-primary dark:border-accent bg-primary/10 dark:bg-accent/15 text-primary dark:text-accent'
+                    : 'border-border bg-surface-elevated text-foreground hover:border-primary dark:hover:border-accent'
                 }`}
-              />
-              Roll20
-              {isRoll20Connected && (
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              )}
-            </button>
+              >
+                <Settings className="w-4 h-4 text-primary dark:text-accent" />
+                {isRoll20Connected && (
+                  <span
+                    aria-label="Roll20 conectado"
+                    className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface"
+                  />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShowExportPdf(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground px-3.5 py-2 text-xs font-semibold hover:brightness-110 cursor-pointer"
-            >
-              <FileDown className="w-4 h-4" /> Exportar PDF
-            </button>
+              {showSettingsMenu && (
+                <div
+                  role="menu"
+                  aria-label="Menu de opções da ficha"
+                  className="absolute right-0 mt-2 w-60 rounded-xl border border-border bg-surface shadow-2xl py-1.5 z-40"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      setShowEdit(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-4 h-4 text-primary dark:text-accent shrink-0" />
+                    <span>Edição Livre</span>
+                  </button>
+
+                  {sheet.level > 1 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={reverting}
+                      onClick={() => {
+                        setShowSettingsMenu(false);
+                        void handleRevertLevel();
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated flex items-center gap-2.5 cursor-pointer disabled:opacity-45"
+                    >
+                      {reverting ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-muted shrink-0" />
+                      ) : (
+                        <Undo2 className="w-4 h-4 text-muted shrink-0" />
+                      )}
+                      <span>Reverter último nível</span>
+                    </button>
+                  )}
+
+                  <div className="my-1.5 border-t border-border/70" />
+
+                  {user && isSupabaseConfigured() && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={syncing}
+                      onClick={() => {
+                        void handleManualCloudSync();
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {syncing ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-primary dark:text-accent shrink-0" />
+                        ) : syncSavedToast ? (
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <CloudUpload className="w-4 h-4 text-primary dark:text-accent shrink-0" />
+                        )}
+                        <span>
+                          {syncSavedToast
+                            ? 'Sincronizado na Nuvem'
+                            : 'Sincronizar na Nuvem'}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      if (!isRoll20Connected) {
+                        if (!roll20Enabled) setRoll20Enabled(true);
+                        pingRoll20Extension();
+                      }
+                      setShowRoll20(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Radio
+                        className={`w-4 h-4 shrink-0 ${
+                          isRoll20Connected
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-primary dark:text-accent'
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate">
+                          {isRoll20Connected
+                            ? 'Integração Roll20'
+                            : 'Conectar ao Roll20'}
+                        </span>
+                        {!isRoll20Connected && (
+                          <span className="block text-[10px] font-normal text-muted truncate">
+                            {!roll20Status.extensionDetected
+                              ? 'Instalar ou ativar extensão'
+                              : roll20Status.roll20Tabs.length === 0
+                                ? 'Abrir mesa do Roll20'
+                                : 'Reativar ponte ao vivo'}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {isRoll20Connected ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/30 shrink-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        Ativo
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/15 dark:bg-accent/20 text-primary dark:text-accent border border-primary/30 dark:border-accent/40 shrink-0">
+                        Conectar
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="my-1.5 border-t border-border/70" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      setShowExportPdf(true);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-foreground hover:bg-surface-elevated flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <FileDown className="w-4 h-4 text-primary dark:text-accent shrink-0" />
+                    <span>Exportar PDF Oficial</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         <DiamondDivider className="opacity-70" />

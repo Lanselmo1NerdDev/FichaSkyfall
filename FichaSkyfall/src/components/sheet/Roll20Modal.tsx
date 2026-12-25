@@ -80,6 +80,31 @@ export function Roll20Modal({
     null
   );
   const [vitalsFeedback, setVitalsFeedback] = useState<string | null>(null);
+  const [checkingConnection, setCheckingConnection] = useState(false);
+  const [connectHint, setConnectHint] = useState<string | null>(null);
+
+  const handleCheckConnection = () => {
+    setCheckingConnection(true);
+    setConnectHint(null);
+    if (!enabled) setEnabled(true);
+    pingRoll20Extension();
+    window.setTimeout(() => {
+      setCheckingConnection(false);
+      const latest = useRoll20Store.getState().bridgeStatus;
+      if (!latest.extensionDetected) {
+        setConnectHint(
+          'Extensão ainda não detectada nesta aba. Após instalar/ativar no navegador, recarregue esta página (F5).'
+        );
+      } else if (latest.roll20Tabs.length === 0) {
+        setConnectHint(
+          'Extensão ativa! Agora abra sua mesa no Roll20 em outra aba e clique em Verificar novamente.'
+        );
+      } else {
+        setConnectHint(null);
+        void loadCharacters();
+      }
+    }, 600);
+  };
 
   const mappedPreview = useMemo(() => mapSheetToRoll20Official(sheet), [sheet]);
   const linked = linkedCharacters[sheet.id];
@@ -287,6 +312,96 @@ export function Roll20Modal({
         <div className="p-5 overflow-y-auto space-y-5 flex-1">
           {tab === 'bridge' && (
             <>
+              {/* Assistente rápido de conexão quando ainda não conectado */}
+              {(!hasRoll20Tab || !enabled) && (
+                <div className="rounded-lg border border-primary/40 dark:border-accent/45 bg-primary/8 dark:bg-accent/10 p-4 space-y-3 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <h3 className="font-bold text-foreground flex items-center gap-1.5">
+                        <Radio className="w-4 h-4 text-primary dark:text-accent shrink-0" />
+                        {!bridgeStatus.extensionDetected
+                          ? 'Conectar ao Roll20 em 3 passos'
+                          : !hasRoll20Tab
+                            ? 'Extensão pronta — abra sua mesa do Roll20'
+                            : 'Ponte com o Roll20 está pausada'}
+                      </h3>
+                      <p className="text-[11px] text-muted leading-relaxed">
+                        {!bridgeStatus.extensionDetected
+                          ? 'Para rolar Dados 3D no chat e sincronizar PV, PE e Pontos de Sombra, instale a extensão gratuita FichaSkyfall Roll20 Bridge no seu navegador.'
+                          : !hasRoll20Tab
+                            ? 'A extensão já está ativa! Abra uma mesa no Roll20 em outra aba deste navegador para começar a jogar.'
+                            : 'Sua mesa do Roll20 foi detectada. Clique abaixo para reativar o envio de rolagens e barras.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {!bridgeStatus.extensionDetected && (
+                    <ol className="list-decimal list-inside space-y-1 text-[11px] text-foreground/90 pl-0.5">
+                      <li>
+                        Baixe a pasta <code>roll20-extension</code> no repositório do projeto.
+                      </li>
+                      <li>
+                        Abra <code>chrome://extensions</code> (ou <code>edge://extensions</code>), ative o{' '}
+                        <strong>Modo do desenvolvedor</strong> e clique em{' '}
+                        <strong>Carregar sem compactação</strong> selecionando a pasta.
+                      </li>
+                      <li>
+                        Recarregue esta página, abra sua mesa no Roll20 e clique em{' '}
+                        <strong>Conectar / Verificar</strong>.
+                      </li>
+                    </ol>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {!bridgeStatus.extensionDetected && (
+                      <a
+                        href="https://github.com/Lanselmo1NerdDev/FichaSkyfall/tree/main/roll20-extension"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-surface hover:border-primary dark:hover:border-accent text-xs font-semibold text-foreground"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-primary dark:text-accent" />
+                        Baixar Extensão
+                      </a>
+                    )}
+
+                    {!hasRoll20Tab && (
+                      <a
+                        href="https://app.roll20.net/campaigns/search"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-surface hover:border-primary dark:hover:border-accent text-xs font-semibold text-foreground"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-primary dark:text-accent" />
+                        Abrir Roll20
+                      </a>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={checkingConnection}
+                      onClick={handleCheckConnection}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {checkingConnection ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Radio className="w-3.5 h-3.5" />
+                      )}
+                      {hasRoll20Tab && !enabled
+                        ? 'Ativar Conexão Agora'
+                        : 'Conectar / Verificar'}
+                    </button>
+                  </div>
+
+                  {connectHint && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                      {connectHint}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Ativação & Modo de Rolagem */}
               <div className="rounded-lg border border-border bg-surface-elevated/60 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -543,22 +658,6 @@ export function Roll20Modal({
                   </p>
                 </div>
               </div>
-
-              {!bridgeStatus.extensionDetected && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs space-y-1.5">
-                  <p className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Como ativar a extensão FichaSkyfall Roll20 Bridge
-                  </p>
-                  <p className="text-muted leading-relaxed">
-                    No Chrome/Edge/Brave, abra <code>chrome://extensions</code>,
-                    ative o <strong>Modo do desenvolvedor</strong>, clique em{' '}
-                    <strong>Carregar sem compactação</strong> e selecione a pasta{' '}
-                    <code>roll20-extension</code>. Depois abra sua mesa do
-                    Roll20 e clique em <strong>Atualizar</strong> acima.
-                  </p>
-                </div>
-              )}
             </>
           )}
 
