@@ -85,12 +85,20 @@ body {
   min-height: 100vh;
 }
 
-/* Textura orgânica de papel pergaminho (Modo Livro) e céu ameixa estelar (Modo Eclipse) */
+/* Textura orgânica de papel pergaminho (Modo Claro) e céu estelar temático (Modo Escuro) */
 .skyfall-page-bg {
   background-color: var(--color-background);
   background-image:
-    radial-gradient(ellipse 80% 50% at 15% 10%, rgba(168, 145, 128, 0.14) 0%, transparent 60%),
-    radial-gradient(ellipse 70% 55% at 88% 82%, rgba(145, 118, 134, 0.13) 0%, transparent 62%),
+    radial-gradient(
+      ellipse 80% 50% at 15% 10%,
+      color-mix(in srgb, var(--color-primary) 9%, transparent) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 70% 55% at 88% 82%,
+      color-mix(in srgb, var(--color-accent) 9%, transparent) 0%,
+      transparent 62%
+    ),
     radial-gradient(ellipse 55% 45% at 50% 45%, rgba(255, 252, 245, 0.45) 0%, transparent 70%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.065'/%3E%3C/svg%3E");
   background-attachment: fixed;
@@ -98,9 +106,21 @@ body {
 
 .dark .skyfall-page-bg {
   background-image:
-    radial-gradient(ellipse 65% 45% at 18% 8%, rgba(148, 60, 128, 0.24) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 50% at 86% 85%, rgba(110, 38, 94, 0.2) 0%, transparent 62%),
-    radial-gradient(circle at 22% 18%, rgba(242, 218, 236, 0.08) 0%, transparent 25%),
+    radial-gradient(
+      ellipse 65% 45% at 18% 8%,
+      color-mix(in srgb, var(--color-primary) 26%, transparent) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 86% 85%,
+      color-mix(in srgb, var(--color-primary) 20%, transparent) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      circle at 22% 18%,
+      color-mix(in srgb, var(--color-accent) 10%, transparent) 0%,
+      transparent 28%
+    ),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
 }
 
@@ -439,43 +459,12 @@ h3,
 }
 
 /* ============================================================================
- * Esquemas de Cores por Ficha (Isolados em .skyfall-sheet-scope)
- * Cada paleta possui variação Claro + Escuro (.dark) sem afetar o sistema todo.
+ * Esquemas de Cores por Ficha (Aplicados na página inteira enquanto a ficha
+ * está aberta via html[data-sheet-palette]; removidos ao sair da aba da ficha)
  * ============================================================================ */
 
-.skyfall-sheet-scope.skyfall-sheet-themed {
-  background-color: var(--color-background);
-  color: var(--color-foreground);
-  border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
-  background-image:
-    radial-gradient(
-      ellipse 70% 42% at 12% 4%,
-      color-mix(in srgb, var(--color-primary) 10%, transparent) 0%,
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 60% 45% at 90% 92%,
-      color-mix(in srgb, var(--color-accent) 9%, transparent) 0%,
-      transparent 62%
-    );
-}
-
-.dark .skyfall-sheet-scope.skyfall-sheet-themed {
-  background-image:
-    radial-gradient(
-      ellipse 70% 42% at 12% 4%,
-      color-mix(in srgb, var(--color-primary) 22%, transparent) 0%,
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 60% 45% at 90% 92%,
-      color-mix(in srgb, var(--color-accent) 14%, transparent) 0%,
-      transparent 62%
-    );
-}
-
 /* 2. Índigo do Livro (Cap. 2 — Pergaminho & Azul Noturno) */
-.skyfall-sheet-scope[data-sheet-palette="book-indigo"] {
+html[data-sheet-palette="book-indigo"] {
   --color-primary: #1e224a;
   --color-primary-foreground: #f8f9fc;
   --color-accent: #2e3570;
@@ -496,7 +485,7 @@ h3,
   --color-ornament: #9da1bd;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="book-indigo"] {
+html.dark[data-sheet-palette="book-indigo"] {
   --color-primary: #354185;
   --color-primary-foreground: #f6f8ff;
   --color-accent: #c5cbe8;
@@ -518,7 +507,7 @@ h3,
 }
 
 /* 3. Carmesim de Opath (Cap. 6 — Pergaminho & Vinho Real) */
-.skyfall-sheet-scope[data-sheet-palette="book-crimson"] {
+html[data-sheet-palette="book-crimson"] {
   --color-primary: #6d0b0e;
   --color-primary-foreground: #fdf7f7;
   --color-accent: #8c161b;
@@ -539,7 +528,7 @@ h3,
   --color-ornament: #bfa0a4;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="book-crimson"] {
+html.dark[data-sheet-palette="book-crimson"] {
   --color-primary: #991b22;
   --color-primary-foreground: #fff6f7;
   --color-accent: #f0c2c5;
@@ -561,7 +550,7 @@ h3,
 }
 
 /* 4. Obsidiana & Ouro (Logo Oficial — Preto Grafite & Ouro Antigo) */
-.skyfall-sheet-scope[data-sheet-palette="obsidian-gold"] {
+html[data-sheet-palette="obsidian-gold"] {
   --color-primary: #1f2229;
   --color-primary-foreground: #f5e7c6;
   --color-accent: #8a6520;
@@ -582,7 +571,7 @@ h3,
   --color-ornament: #b5a687;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="obsidian-gold"] {
+html.dark[data-sheet-palette="obsidian-gold"] {
   --color-primary: #d6b067;
   --color-primary-foreground: #14161b;
   --color-accent: #e8c780;
@@ -604,7 +593,7 @@ h3,
 }
 
 /* 5. Geada & Aço (Livro de Aventuras — Névoa Prata, Azul-Aço & Latão "04") */
-.skyfall-sheet-scope[data-sheet-palette="frost-steel"] {
+html[data-sheet-palette="frost-steel"] {
   --color-primary: #1f3044;
   --color-primary-foreground: #f2f6fa;
   --color-accent: #304c6b;
@@ -625,7 +614,7 @@ h3,
   --color-ornament: #8d9eae;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="frost-steel"] {
+html.dark[data-sheet-palette="frost-steel"] {
   --color-primary: #2d4a6b;
   --color-primary-foreground: #f3f7fb;
   --color-accent: #e2c675;
@@ -647,7 +636,7 @@ h3,
 }
 
 /* 6. Cristal Glacial (Logo de Gelo — Neve & Ciano Congelado) */
-.skyfall-sheet-scope[data-sheet-palette="glacial-crystal"] {
+html[data-sheet-palette="glacial-crystal"] {
   --color-primary: #0a5684;
   --color-primary-foreground: #f5fbff;
   --color-accent: #0f74ac;
@@ -668,7 +657,7 @@ h3,
   --color-ornament: #82b5d9;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="glacial-crystal"] {
+html.dark[data-sheet-palette="glacial-crystal"] {
   --color-primary: #1577b0;
   --color-primary-foreground: #f4fbff;
   --color-accent: #8ad6ff;
@@ -690,7 +679,7 @@ h3,
 }
 
 /* 7. Códice Esmeralda (Códice de Aventuras Vol. 1 — Petróleo & Jade) */
-.skyfall-sheet-scope[data-sheet-palette="emerald-codex"] {
+html[data-sheet-palette="emerald-codex"] {
   --color-primary: #08494a;
   --color-primary-foreground: #eef6f2;
   --color-accent: #0d6866;
@@ -711,7 +700,7 @@ h3,
   --color-ornament: #88ada8;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="emerald-codex"] {
+html.dark[data-sheet-palette="emerald-codex"] {
   --color-primary: #0f6b6c;
   --color-primary-foreground: #effaf7;
   --color-accent: #8ae5d6;
@@ -733,7 +722,7 @@ h3,
 }
 
 /* 8. Grimório de Couro (Logos Marrons — Couro Café & Cobre Gravado) */
-.skyfall-sheet-scope[data-sheet-palette="leather-grimoire"] {
+html[data-sheet-palette="leather-grimoire"] {
   --color-primary: #744716;
   --color-primary-foreground: #fbf7f0;
   --color-accent: #8c551a;
@@ -754,7 +743,7 @@ h3,
   --color-ornament: #b89f80;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="leather-grimoire"] {
+html.dark[data-sheet-palette="leather-grimoire"] {
   --color-primary: #8e5a22;
   --color-primary-foreground: #fdf6ec;
   --color-accent: #dda054;
@@ -776,7 +765,7 @@ h3,
 }
 
 /* 9. A Queda — Crepúsculo de Opath (Capa Playtest 0.92 — Roxo Abissal & Brasa Solar) */
-.skyfall-sheet-scope[data-sheet-palette="skyfall-sunset"] {
+html[data-sheet-palette="skyfall-sunset"] {
   --color-primary: #b82d1f;
   --color-primary-foreground: #fff7f3;
   --color-accent: #c94218;
@@ -797,7 +786,7 @@ h3,
   --color-ornament: #bf96a4;
 }
 
-.dark .skyfall-sheet-scope[data-sheet-palette="skyfall-sunset"] {
+html.dark[data-sheet-palette="skyfall-sunset"] {
   --color-primary: #c83428;
   --color-primary-foreground: #fff6f2;
   --color-accent: #ff824f;

@@ -409,7 +409,7 @@ export function VitalsAndTrackers({
             </div>
 
             {/* Selo inclinado de Modificação Máxima */}
-            <div className="skyfall-angled-tag bg-plum-box dark:bg-[#531d47] text-plum-box-foreground border-y border-plum-ribbon/45 px-3 py-0.5 inline-flex items-center gap-1.5 text-[11px] font-display tracking-wider shadow-xs shrink-0">
+            <div className="skyfall-angled-tag bg-plum-box dark:bg-primary/55 text-plum-box-foreground border-y border-plum-ribbon/45 px-3 py-0.5 inline-flex items-center gap-1.5 text-[11px] font-display tracking-wider shadow-xs shrink-0">
               <span className="uppercase opacity-85 font-semibold">Mod máx</span>
               <strong className="font-extrabold tabular-nums text-plum-ribbon">
                 +{computed.maxModificationEp} PE
@@ -434,7 +434,7 @@ export function VitalsAndTrackers({
                   {/* Preenchimento proporcional de PE */}
                   <div
                     className={`skyfall-gauge-fill-ep absolute inset-y-0 left-0 transition-all duration-300 ease-out ${
-                      epPercent > 0 && epPercent < 100 ? 'border-r border-fuchsia-200/40' : ''
+                      epPercent > 0 && epPercent < 100 ? 'border-r border-plum-ribbon/50' : ''
                     }`}
                     style={{ width: `${epPercent}%` }}
                   />
@@ -481,8 +481,8 @@ export function VitalsAndTrackers({
                   aria-label={`${isSpend ? 'Gastar' : 'Recuperar'} ${Math.abs(delta)} PE`}
                   className={`skyfall-vital-btn flex-1 py-1.5 text-xs font-display font-bold tabular-nums transition cursor-pointer ${
                     isSpend
-                      ? 'bg-primary/14 dark:bg-[#4e1b44] text-primary dark:text-plum-ribbon hover:bg-primary hover:text-primary-foreground'
-                      : 'bg-surface-elevated dark:bg-[#3a2033] text-foreground dark:text-amber-200 hover:bg-plum-box hover:text-plum-box-foreground dark:hover:bg-primary'
+                      ? 'bg-primary/14 dark:bg-primary/45 text-primary dark:text-plum-ribbon hover:bg-primary hover:text-primary-foreground'
+                      : 'bg-surface-elevated dark:bg-surface-elevated text-foreground dark:text-amber-200 hover:bg-plum-box hover:text-plum-box-foreground dark:hover:bg-primary'
                   }`}
                 >
                   {delta > 0 ? `+${delta}` : delta}

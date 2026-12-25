@@ -171,8 +171,8 @@ describe('Esquemas de Cores por Ficha (9 paletas + Claro/Escuro isolados)', () =
     expect(getSheetColorScheme('invalido').id).toBe('default');
   });
 
-  it('permite escolher uma paleta pelo menu engrenagem aplicando somente no escopo da ficha (Claro e Escuro)', async () => {
-    render(
+  it('aplica a paleta na página inteira enquanto a ficha está aberta, persiste na ficha e restaura ao sair', async () => {
+    const { unmount } = render(
       <MemoryRouter initialEntries={['/ficha/sheet-color-test']}>
         <Routes>
           <Route path="/ficha/:id" element={<SheetPage />} />
@@ -180,8 +180,7 @@ describe('Esquemas de Cores por Ficha (9 paletas + Claro/Escuro isolados)', () =
       </MemoryRouter>
     );
 
-    const scope = screen.getByTestId('sheet-color-scope');
-    expect(scope.getAttribute('data-sheet-palette')).toBe('default');
+    expect(document.documentElement.getAttribute('data-sheet-palette')).toBeNull();
 
     // Abre o menu engrenagem e seleciona "Cores da Ficha"
     fireEvent.click(screen.getByLabelText(/Opções e configurações da ficha/i));
@@ -198,27 +197,47 @@ describe('Esquemas de Cores por Ficha (9 paletas + Claro/Escuro isolados)', () =
     expect(screen.getByText('Grimório de Couro')).toBeInTheDocument();
     expect(screen.getByText('A Queda')).toBeInTheDocument();
 
-    // Seleciona "Códice Esmeralda"
+    // Seleciona "Códice Esmeralda" — aplica imediatamente na página inteira e salva na ficha
     fireEvent.click(screen.getByText('Códice Esmeralda'));
 
     await waitFor(() => {
-      expect(scope.getAttribute('data-sheet-palette')).toBe('emerald-codex');
-      expect(useSheetsStore.getState().getSheet('sheet-color-test')?.colorScheme).toBe(
+      expect(document.documentElement.getAttribute('data-sheet-palette')).toBe(
+        'emerald-codex'
+      );
+      expect(
+        useSheetsStore.getState().sheets['sheet-color-test']?.colorScheme
+      ).toBe('emerald-codex');
+      expect(
+        useSheetsStore.getState().getSheet('sheet-color-test')?.colorScheme
+      ).toBe('emerald-codex');
+    });
+
+    // Continua compatível ao alternar para modo escuro
+    useThemeStore.setState({ theme: 'dark' });
+    expect(document.documentElement.getAttribute('data-sheet-palette')).toBe(
+      'emerald-codex'
+    );
+
+    // Ao sair da aba da ficha (desmontar SheetPage), o restante do sistema volta às cores padrão
+    unmount();
+    expect(document.documentElement.getAttribute('data-sheet-palette')).toBeNull();
+
+    // Ao reabrir a mesma ficha, a cor salva já volta aplicada automaticamente!
+    const { unmount: unmount2 } = render(
+      <MemoryRouter initialEntries={['/ficha/sheet-color-test']}>
+        <Routes>
+          <Route path="/ficha/:id" element={<SheetPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-sheet-palette')).toBe(
         'emerald-codex'
       );
     });
 
-    // Garante que NÃO vazou para o documento global
+    unmount2();
     expect(document.documentElement.getAttribute('data-sheet-palette')).toBeNull();
-
-    // Continua compatível ao alternar para modo escuro
-    useThemeStore.setState({ theme: 'dark' });
-    expect(scope.getAttribute('data-sheet-palette')).toBe('emerald-codex');
-
-    // Restaura para o padrão
-    fireEvent.click(screen.getByRole('button', { name: /Restaurar Padrão/i }));
-    await waitFor(() => {
-      expect(scope.getAttribute('data-sheet-palette')).toBe('default');
-    });
   });
 });

@@ -28,6 +28,7 @@ interface SheetsStoreState {
   wizardDraftStep: number;
   rehydrateAllSheets: () => Promise<void>;
   saveSheet: (sheet: SkyfallSheet) => Promise<SkyfallSheet>;
+  setSheetColorScheme: (sheetId: string, colorScheme: string) => SkyfallSheet | undefined;
   getSheet: (id: string) => SkyfallSheet | undefined;
   listSheets: () => SkyfallSheet[];
   deleteSheet: (id: string, options?: { alsoDeleteCloud?: boolean }) => void;
@@ -115,6 +116,31 @@ export const useSheetsStore = create<SheetsStoreState>()(
           });
           throw err;
         }
+      },
+
+      setSheetColorScheme: (sheetId, colorScheme) => {
+        const state = get();
+        const existingStored = state.sheets[sheetId];
+        const existingComputed = state.computedCache[sheetId];
+        if (!existingStored && !existingComputed) return undefined;
+
+        const updatedAt = new Date().toISOString();
+        const nextStored: StoredSkyfallSheet | undefined = existingStored
+          ? { ...existingStored, colorScheme, updatedAt }
+          : undefined;
+        const nextComputed: SkyfallSheet | undefined = existingComputed
+          ? { ...existingComputed, colorScheme, updatedAt }
+          : undefined;
+
+        set((prev) => ({
+          sheets: nextStored
+            ? { ...prev.sheets, [sheetId]: nextStored }
+            : prev.sheets,
+          computedCache: nextComputed
+            ? { ...prev.computedCache, [sheetId]: nextComputed }
+            : prev.computedCache,
+        }));
+        return nextComputed;
       },
 
       getSheet: (id) => {
