@@ -10,7 +10,7 @@ Extensão de navegador (Manifest V3 — Chrome, Edge, Brave, Opera e Firefox) qu
 2. **Sincronização das 3 Barras do Token (com toggles individuais):**
    - **Barra 1 (`pvatuais`):** `PV Atual + PV Temporário / PV Máximo` (ex.: `12 / 10`), mantendo `pontosdevida` e `pvtemporario` atualizados na ficha.
    - **Barra 2 (`character_enfase_atual`):** `PE Atual + PE Temporário / PE Máximo` (ex.: `12 / 10`), mantendo `character_enfase_final` e `character_enfase_temporaria`.
-   - **Barra 3 (`pontos_de_sombra`):** `0..5 / 5` no Token **e** os 5 checkboxes oficiais `shadowcheck_um`..`shadowcheck_cinco` marcados na ficha.
+   - **Barra 3 (`pontos_de_sombra`):** `5..0 / 5` restantes no Token (começa em `5/5` e diminui conforme usa) **e** os 5 checkboxes oficiais `shadowcheck_um`..`shadowcheck_cinco` marcados conforme gastos na ficha.
    - **Bidirecional (opcional):** alterações feitas pelo Mestre direto nas barras do Token no Roll20 voltam automaticamente para o FichaSkyfall.
 3. **Exportação Completa de Ficha para o Mestre (fallback Mobile / 1 aba):**
    - Ao abrir qualquer ficha da campanha (ou pela aba *Personagens* da campanha), o Mestre pode criar ou atualizar a ficha oficial da CapyCat diretamente no Journal do Roll20 com **Merge Seguro** (preservando PV/PE/Sombra/Catarse/moedas da sessão).
@@ -29,4 +29,4 @@ Extensão de navegador (Manifest V3 — Chrome, Edge, Brave, Opera e Firefox) qu
 Nas configurações do Token do personagem no Roll20 (*Representa o Personagem* selecionado):
 - **Barra 1:** `pvatuais` (PV + PV Temporários)
 - **Barra 2:** `character_enfase_atual` (PE + PE Temporários)
-- **Barra 3:** `pontos_de_sombra` (Pontos de Sombra `0/5`)
+- **Barra 3:** `pontos_de_sombra` (Pontos de Sombra `5/5`, diminuindo conforme usa)

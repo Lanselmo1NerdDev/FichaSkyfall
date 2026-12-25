@@ -245,24 +245,26 @@
       if (attrName === 'pontos_de_sombra') {
         const shadow = parseNumeric(changedAttr.get('current'));
         if (shadow !== null) {
-          const clamped = Math.max(0, Math.min(5, shadow));
-          vitals.shadowPointsSpent = clamped;
-          // Mantém os 5 checkboxes visuais da ficha sincronizados com a Barra 3 do Token!
+          const remaining = Math.max(0, Math.min(5, shadow));
+          const spent = 5 - remaining;
+          vitals.shadowPointsSpent = spent;
+          // Mantém os 5 checkboxes visuais da ficha sincronizados com a Barra 3 do Token (marcados = gastos)
           suppressEmitUntilByChar.set(character.id, Date.now() + 500);
           SHADOW_CHECKS.forEach((chkName, idx) => {
-            upsertAttribute(character, chkName, idx < clamped ? 'on' : '0', '');
+            upsertAttribute(character, chkName, idx < spent ? 'on' : '0', '');
           });
         }
       } else if (SHADOW_CHECKS.includes(attrName)) {
-        let count = 0;
+        let spentCount = 0;
         for (const chkName of SHADOW_CHECKS) {
           const a = character.attribs.find((x) => x.attributes?.name === chkName);
           const v = String(a?.get('current') ?? '');
-          if (v === 'on' || v === '1' || v === 'true') count++;
+          if (v === 'on' || v === '1' || v === 'true') spentCount++;
         }
-        vitals.shadowPointsSpent = count;
+        const remaining = Math.max(0, Math.min(5, 5 - spentCount));
+        vitals.shadowPointsSpent = spentCount;
         suppressEmitUntilByChar.set(character.id, Date.now() + 500);
-        upsertAttribute(character, 'pontos_de_sombra', String(count), '5');
+        upsertAttribute(character, 'pontos_de_sombra', String(remaining), '5');
       }
 
       if (Object.keys(vitals).length > 0) {
@@ -326,10 +328,11 @@
       );
     }
 
-    // Barra 3: Pontos de Sombra (0..5) + 5 checkboxes oficiais
+    // Barra 3: Pontos de Sombra restantes (5..0 / 5) + 5 checkboxes oficiais (marcados = gastos)
     if (settings.syncShadow) {
       const spent = Math.max(0, Math.min(5, Math.floor(vitals.shadowPointsSpent || 0)));
-      upsertAttribute(character, 'pontos_de_sombra', String(spent), '5');
+      const remaining = 5 - spent;
+      upsertAttribute(character, 'pontos_de_sombra', String(remaining), '5');
       SHADOW_CHECKS.forEach((chkName, idx) => {
         upsertAttribute(character, chkName, idx < spent ? 'on' : '0', '');
       });
