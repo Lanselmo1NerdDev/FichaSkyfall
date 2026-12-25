@@ -8,7 +8,18 @@
   <body>
     <header class="header">
       <div class="title-row">
-        <h1>FichaSkyfall ↔ Roll20</h1>
+        <div class="brand-group">
+          <img
+            src="icons/icon48.png"
+            alt="FichaSkyfall"
+            class="brand-icon"
+            width="24"
+            height="24"
+          />
+          <h1>
+            FichaSkyfall <span class="brand-arrow">↔</span> Roll20
+          </h1>
+        </div>
         <span id="version-badge" class="badge">v0.1.0</span>
       </div>
       <p class="subtitle">Ponte para Ficha Oficial CapyCat Games</p>
@@ -20,48 +31,90 @@
     </section>
 
     <section class="card">
-      <div class="section-title">Sincronização das 3 Barras do Token</div>
-      <p class="hint">
-        PV e PE temporários são somados no atual (ex.: <strong>12/10</strong>).
-      </p>
+      <div class="section-title">Sincronização das Barras</div>
 
-      <label class="toggle-row">
-        <input type="checkbox" id="syncHp" />
-        <span><strong>Barra 1 — PV</strong> <code>pvatuais</code></span>
-      </label>
-      <label class="toggle-row indent">
-        <input type="checkbox" id="syncTempHp" />
-        <span>Incluir <strong>PV Temporários</strong> na Barra 1</span>
-      </label>
+      <div class="master-row">
+        <div class="master-copy">
+          <label for="syncMaster" class="master-label">
+            Sincronização automática
+          </label>
+          <p id="sync-summary" class="sync-summary">
+            PV, PE (com temporários), Sombra e Bidirecional ativos.
+          </p>
+        </div>
+        <label class="switch" title="Ativar ou desativar todas as sincronizações">
+          <input type="checkbox" id="syncMaster" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
 
-      <label class="toggle-row">
-        <input type="checkbox" id="syncEp" />
-        <span><strong>Barra 2 — PE</strong> <code>character_enfase_atual</code></span>
-      </label>
-      <label class="toggle-row indent">
-        <input type="checkbox" id="syncTempEp" />
-        <span>Incluir <strong>PE Temporários</strong> na Barra 2</span>
-      </label>
+      <details id="advanced-panel" class="advanced-panel">
+        <summary class="advanced-summary">
+          <span class="advanced-summary-left">
+            <span class="chevron" aria-hidden="true">▸</span>
+            Avançado
+          </span>
+          <span id="advanced-badge" class="advanced-badge">Padrão</span>
+        </summary>
 
-      <label class="toggle-row">
-        <input type="checkbox" id="syncShadow" />
-        <span><strong>Barra 3 — Pontos de Sombra</strong> <code>pontos_de_sombra</code></span>
-      </label>
+        <div class="advanced-body">
+          <p class="hint">
+            PV e PE temporários são somados no atual (ex.: <strong>12/10</strong>).
+            Desmarque apenas o que preferir controlar manualmente.
+          </p>
 
-      <div class="divider"></div>
+          <label class="toggle-row">
+            <input type="checkbox" id="syncHp" checked />
+            <span><strong>Barra 1 — PV</strong> <code>pvatuais</code></span>
+          </label>
+          <label class="toggle-row indent">
+            <input type="checkbox" id="syncTempHp" checked />
+            <span>Incluir <strong>PV Temporários</strong> na Barra 1</span>
+          </label>
 
-      <label class="toggle-row">
-        <input type="checkbox" id="bidirectional" />
-        <span><strong>Sincronização Bidirecional</strong> (Roll20 → FichaSkyfall)</span>
-      </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="syncEp" checked />
+            <span><strong>Barra 2 — PE</strong> <code>character_enfase_atual</code></span>
+          </label>
+          <label class="toggle-row indent">
+            <input type="checkbox" id="syncTempEp" checked />
+            <span>Incluir <strong>PE Temporários</strong> na Barra 2</span>
+          </label>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="syncShadow" checked />
+            <span><strong>Barra 3 — Pontos de Sombra</strong> <code>pontos_de_sombra</code></span>
+          </label>
+
+          <div class="divider"></div>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="bidirectional" checked />
+            <span><strong>Sincronização Bidirecional</strong> (Roll20 → FichaSkyfall)</span>
+          </label>
+
+          <button type="button" id="reset-defaults" class="reset-btn" hidden>
+            Restaurar padrão (ativar tudo)
+          </button>
+        </div>
+      </details>
     </section>
 
     <section class="card tip-card">
       <div class="section-title">Atributos das 3 Barras no Token</div>
-      <ul>
-        <li><strong>Barra 1 (PV):</strong> <code>pvatuais</code></li>
-        <li><strong>Barra 2 (PE):</strong> <code>character_enfase_atual</code></li>
-        <li><strong>Barra 3 (Sombra):</strong> <code>pontos_de_sombra</code></li>
+      <ul class="attr-list">
+        <li>
+          <span><strong>Barra 1</strong> (PV)</span>
+          <code>pvatuais</code>
+        </li>
+        <li>
+          <span><strong>Barra 2</strong> (PE)</span>
+          <code>character_enfase_atual</code>
+        </li>
+        <li>
+          <span><strong>Barra 3</strong> (Sombra)</span>
+          <code>pontos_de_sombra</code>
+        </li>
       </ul>
     </section>
 

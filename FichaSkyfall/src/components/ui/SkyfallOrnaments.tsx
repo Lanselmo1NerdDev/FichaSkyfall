@@ -45,6 +45,63 @@ export function SkyfallDisplayText({
 }
 
 /**
+ * Emblema vetorial do FichaSkyfall inspirado na silhueta fraturada e nos estilhaços
+ * orbitais por trás da identidade visual oficial de Skyfall RPG (sem tipografia).
+ */
+export function SkyfallLogoMark({
+  className = 'w-12 h-7',
+  variant = 'silhouette',
+}: {
+  className?: string;
+  variant?: 'silhouette' | 'badge';
+}) {
+  if (variant === 'badge') {
+    return (
+      <svg
+        viewBox="0 0 128 128"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <rect
+          x="4"
+          y="4"
+          width="120"
+          height="120"
+          rx="26"
+          className="fill-primary stroke-primary/35 dark:fill-plum-box dark:stroke-accent/55"
+          strokeWidth="4"
+        />
+        <g transform="translate(3, 31) scale(0.953125)" className="fill-primary-foreground dark:fill-accent">
+          <path d="M62.0 2.0 L65.6 4.8 L54.0 25.4 L59.5 27.8 L51.0 42.6 L57.4 45.2 L55.8 53.2 L57.6 57.6 L44.4 52.6 L41.8 47.4 L33.4 44.4 L21.2 44.0 L10.2 40.6 L6.0 36.8 L6.0 27.6 L9.2 21.8 L18.5 16.5 L34.0 16.5 L40.5 11.5 L50.5 11.5 Z" />
+          <path d="M67.8 8.0 L74.0 13.0 L84.4 13.0 L90.2 17.6 L106.8 17.6 L120.4 30.2 L117.4 34.4 L120.2 36.4 L120.0 40.2 L102.0 40.8 L91.2 49.8 L83.0 53.4 L73.6 53.8 L65.0 62.6 L62.4 61.6 L59.4 53.2 L62.4 44.4 L56.0 41.8 L64.4 26.8 L58.8 24.6 Z" />
+          <polygon points="34.6,45.8 41.8,49.4 39.6,53.2 31.8,49.0" />
+          <polygon points="102.8,42.8 107.6,42.8 103.8,48.0 97.6,48.0" />
+          <polygon points="74.8,55.2 81.0,55.2 79.2,57.8 75.6,59.4 72.8,57.4" />
+          <polygon points="71.5,59.4 74.6,60.8 71.2,63.0 68.2,61.6" />
+        </g>
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 128 66"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 fill-primary dark:fill-accent ${className}`}
+    >
+      <path d="M62.0 2.0 L65.6 4.8 L54.0 25.4 L59.5 27.8 L51.0 42.6 L57.4 45.2 L55.8 53.2 L57.6 57.6 L44.4 52.6 L41.8 47.4 L33.4 44.4 L21.2 44.0 L10.2 40.6 L6.0 36.8 L6.0 27.6 L9.2 21.8 L18.5 16.5 L34.0 16.5 L40.5 11.5 L50.5 11.5 Z" />
+      <path d="M67.8 8.0 L74.0 13.0 L84.4 13.0 L90.2 17.6 L106.8 17.6 L120.4 30.2 L117.4 34.4 L120.2 36.4 L120.0 40.2 L102.0 40.8 L91.2 49.8 L83.0 53.4 L73.6 53.8 L65.0 62.6 L62.4 61.6 L59.4 53.2 L62.4 44.4 L56.0 41.8 L64.4 26.8 L58.8 24.6 Z" />
+      <polygon points="34.6,45.8 41.8,49.4 39.6,53.2 31.8,49.0" />
+      <polygon points="102.8,42.8 107.6,42.8 103.8,48.0 97.6,48.0" />
+      <polygon points="74.8,55.2 81.0,55.2 79.2,57.8 75.6,59.4 72.8,57.4" />
+      <polygon points="71.5,59.4 74.6,60.8 71.2,63.0 68.2,61.6" />
+    </svg>
+  );
+}
+
+/**
  * Pequeno glifo geométrico inspirado no marcador da faixa "PRONOMES" do Livro Básico.
  */
 export function SkyfallGlyph({ className = 'w-4 h-4' }: { className?: string }) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronRight,
   Download,
   ExternalLink,
   Heart,
@@ -17,6 +18,7 @@ import {
 import type { SkyfallSheet } from '@/types';
 import {
   DEFAULT_ROLL20_MERGE_OPTIONS,
+  DEFAULT_ROLL20_VITALS_SETTINGS,
   downloadSheetRoll20Json,
   exportSheetToRoll20Extension,
   mapSheetToRoll20Official,
@@ -80,6 +82,7 @@ export function Roll20Modal({
     null
   );
   const [vitalsFeedback, setVitalsFeedback] = useState<string | null>(null);
+  const [showAdvancedVitals, setShowAdvancedVitals] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [connectHint, setConnectHint] = useState<string | null>(null);
 
@@ -110,6 +113,17 @@ export function Roll20Modal({
   const linked = linkedCharacters[sheet.id];
   const hasRoll20Tab =
     bridgeStatus.extensionDetected && bridgeStatus.roll20Tabs.length > 0;
+  const vitalsFlags = [
+    vitalsSettings.syncHp,
+    vitalsSettings.syncTempHp,
+    vitalsSettings.syncEp,
+    vitalsSettings.syncTempEp,
+    vitalsSettings.syncShadow,
+    vitalsSettings.bidirectional,
+  ];
+  const enabledVitalsCount = vitalsFlags.filter(Boolean).length;
+  const allVitalsEnabled = enabledVitalsCount === vitalsFlags.length;
+  const noVitalsEnabled = enabledVitalsCount === 0;
 
   useEffect(() => {
     initBridge();
@@ -509,96 +523,170 @@ export function Roll20Modal({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                <div className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-surface px-3 py-2.5 text-xs">
+                  <div>
+                    <p className="font-semibold text-foreground">
+                      Sincronização automática das barras
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {allVitalsEnabled
+                        ? 'PV, PE (com temporários), Sombra e Bidirecional ativos.'
+                        : noVitalsEnabled
+                          ? 'Sincronização automática das barras pausada.'
+                          : `Personalizado (${enabledVitalsCount} de ${vitalsFlags.length} opções ativas).`}
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 font-semibold cursor-pointer shrink-0">
                     <input
                       type="checkbox"
-                      checked={vitalsSettings.syncHp}
-                      onChange={(e) =>
-                        updateVitalsSettings({ syncHp: e.target.checked })
-                      }
+                      checked={allVitalsEnabled}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        updateVitalsSettings({
+                          syncHp: checked,
+                          syncTempHp: checked,
+                          syncEp: checked,
+                          syncTempEp: checked,
+                          syncShadow: checked,
+                          bidirectional: checked,
+                        });
+                      }}
                       className="accent-accent"
                     />
-                    <span>
-                      <strong className="text-foreground">Barra 1 — PV</strong>{' '}
-                      <span className="text-muted">(`pvatuais`)</span>
-                    </span>
+                    {allVitalsEnabled ? 'Ativo' : noVitalsEnabled ? 'Inativo' : 'Ativar tudo'}
                   </label>
+                </div>
 
-                  <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={vitalsSettings.syncTempHp}
-                      onChange={(e) =>
-                        updateVitalsSettings({ syncTempHp: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    <span>
-                      <strong className="text-foreground">PV Temporários</strong>{' '}
-                      <span className="text-muted">(soma na Barra 1)</span>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedVitals((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-border/70 bg-surface hover:border-accent/60 text-xs font-semibold text-foreground transition cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <ChevronRight
+                        className={`w-3.5 h-3.5 text-accent transition-transform ${
+                          showAdvancedVitals ? 'rotate-90' : ''
+                        }`}
+                      />
+                      Avançado
                     </span>
-                  </label>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-border bg-surface-elevated text-muted">
+                      {allVitalsEnabled
+                        ? 'Padrão'
+                        : noVitalsEnabled
+                          ? 'Desativado'
+                          : `${enabledVitalsCount}/${vitalsFlags.length} ativas`}
+                    </span>
+                  </button>
 
-                  <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={vitalsSettings.syncEp}
-                      onChange={(e) =>
-                        updateVitalsSettings({ syncEp: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    <span>
-                      <strong className="text-foreground">Barra 2 — PE</strong>{' '}
-                      <span className="text-muted">(`character_enfase_atual`)</span>
-                    </span>
-                  </label>
+                  {showAdvancedVitals && (
+                    <div className="mt-2 space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={vitalsSettings.syncHp}
+                            onChange={(e) =>
+                              updateVitalsSettings({ syncHp: e.target.checked })
+                            }
+                            className="accent-accent"
+                          />
+                          <span>
+                            <strong className="text-foreground">Barra 1 — PV</strong>{' '}
+                            <span className="text-muted">(`pvatuais`)</span>
+                          </span>
+                        </label>
 
-                  <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={vitalsSettings.syncTempEp}
-                      onChange={(e) =>
-                        updateVitalsSettings({ syncTempEp: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    <span>
-                      <strong className="text-foreground">PE Temporários</strong>{' '}
-                      <span className="text-muted">(soma na Barra 2)</span>
-                    </span>
-                  </label>
+                        <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={vitalsSettings.syncTempHp}
+                            onChange={(e) =>
+                              updateVitalsSettings({ syncTempHp: e.target.checked })
+                            }
+                            className="accent-accent"
+                          />
+                          <span>
+                            <strong className="text-foreground">PV Temporários</strong>{' '}
+                            <span className="text-muted">(soma na Barra 1)</span>
+                          </span>
+                        </label>
 
-                  <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={vitalsSettings.syncShadow}
-                      onChange={(e) =>
-                        updateVitalsSettings({ syncShadow: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    <span>
-                      <strong className="text-foreground">Barra 3 — Sombra</strong>{' '}
-                      <span className="text-muted">(`pontos_de_sombra` + checkboxes)</span>
-                    </span>
-                  </label>
+                        <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={vitalsSettings.syncEp}
+                            onChange={(e) =>
+                              updateVitalsSettings({ syncEp: e.target.checked })
+                            }
+                            className="accent-accent"
+                          />
+                          <span>
+                            <strong className="text-foreground">Barra 2 — PE</strong>{' '}
+                            <span className="text-muted">(`character_enfase_atual`)</span>
+                          </span>
+                        </label>
 
-                  <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={vitalsSettings.bidirectional}
-                      onChange={(e) =>
-                        updateVitalsSettings({ bidirectional: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    <span>
-                      <strong className="text-foreground">Bidirecional</strong>{' '}
-                      <span className="text-muted">(Roll20 → FichaSkyfall)</span>
-                    </span>
-                  </label>
+                        <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={vitalsSettings.syncTempEp}
+                            onChange={(e) =>
+                              updateVitalsSettings({ syncTempEp: e.target.checked })
+                            }
+                            className="accent-accent"
+                          />
+                          <span>
+                            <strong className="text-foreground">PE Temporários</strong>{' '}
+                            <span className="text-muted">(soma na Barra 2)</span>
+                          </span>
+                        </label>
+
+                        <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={vitalsSettings.syncShadow}
+                            onChange={(e) =>
+                              updateVitalsSettings({ syncShadow: e.target.checked })
+                            }
+                            className="accent-accent"
+                          />
+                          <span>
+                            <strong className="text-foreground">Barra 3 — Sombra</strong>{' '}
+                            <span className="text-muted">(`pontos_de_sombra` + checkboxes)</span>
+                          </span>
+                        </label>
+
+                        <label className="flex items-center gap-2 p-2 rounded border border-border/70 bg-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={vitalsSettings.bidirectional}
+                            onChange={(e) =>
+                              updateVitalsSettings({ bidirectional: e.target.checked })
+                            }
+                            className="accent-accent"
+                          />
+                          <span>
+                            <strong className="text-foreground">Bidirecional</strong>{' '}
+                            <span className="text-muted">(Roll20 → FichaSkyfall)</span>
+                          </span>
+                        </label>
+                      </div>
+
+                      {!allVitalsEnabled && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateVitalsSettings({ ...DEFAULT_ROLL20_VITALS_SETTINGS })
+                          }
+                          className="text-[11px] font-semibold text-accent hover:underline cursor-pointer"
+                        >
+                          Restaurar padrão (ativar tudo)
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Vínculo explícito de personagem */}
