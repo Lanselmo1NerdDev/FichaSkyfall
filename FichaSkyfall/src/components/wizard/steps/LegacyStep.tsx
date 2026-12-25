@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookOpen, Check, Sparkles } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
 import type { CampaignRestrictions, CreationWizardState } from '@/types';
@@ -46,6 +46,7 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
               <button
                 key={legacy.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() =>
                   onChange({
                     legacyId: legacy.id,
@@ -53,17 +54,25 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
                     legacyTalentId: legacy.talents[0]?.id,
                   })
                 }
-                className={`text-left rounded-lg border p-4 transition cursor-pointer ${
+                className={`flex flex-col justify-between text-left rounded-lg border p-4 transition cursor-pointer ${
                   active
                     ? 'border-accent bg-primary/25 ring-1 ring-accent'
                     : 'border-border bg-surface-elevated hover:border-accent/50'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display font-bold text-base">{legacy.name}</span>
-                  {active && <Check className="w-4 h-4 text-accent" />}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display font-bold text-base">{legacy.name}</span>
+                    {active && <Check className="w-4 h-4 text-accent shrink-0" />}
+                  </div>
+                  <p
+                    className={`text-xs mt-1 leading-relaxed ${
+                      active ? 'text-foreground/90' : 'text-muted line-clamp-2'
+                    }`}
+                  >
+                    {legacy.summary}
+                  </p>
                 </div>
-                <p className="text-xs text-muted mt-1 line-clamp-2">{legacy.summary}</p>
                 <div className="flex flex-wrap gap-1.5 mt-3 text-[11px] text-muted">
                   <span className="px-2 py-0.5 rounded bg-surface border border-border">
                     {legacy.size}
@@ -78,7 +87,7 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
         </div>
       </div>
 
-      {/* Melancolia + Herança */}
+      {/* Detalhes do Legado Selecionado + Melancolia + Herança */}
       {selectedLegacy && (
         <div className="space-y-4">
           {/* Referência visual inline em telas menores (no desktop aparece na sidebar fixa) */}
@@ -90,6 +99,54 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
               activeHeritageId={state.heritageId}
               variant="inline"
             />
+          </div>
+
+          <div
+            className="rounded-lg border border-border bg-surface-elevated p-4 space-y-3"
+            aria-label={`Descrição completa do legado ${selectedLegacy.name}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="font-display text-lg font-bold text-accent">
+                  {selectedLegacy.name}
+                </h3>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[11px] text-muted">
+                <span className="px-2 py-0.5 rounded bg-surface border border-border">
+                  Tamanho: {selectedLegacy.size}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-surface border border-border">
+                  Deslocamento: {selectedLegacy.displacement} m
+                </span>
+              </div>
+            </div>
+            <p className="text-sm text-foreground/90 leading-relaxed">
+              {selectedLegacy.summary}
+            </p>
+            {selectedLegacy.ageText && (
+              <p className="text-xs text-muted">
+                <strong className="text-foreground/85">Idade:</strong> {selectedLegacy.ageText}
+              </p>
+            )}
+            {selectedLegacy.traits.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t border-border/60">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Traços do Legado
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {selectedLegacy.traits.map((trait) => (
+                    <div
+                      key={trait.id}
+                      className="rounded-md bg-surface border border-border p-2.5 text-xs"
+                    >
+                      <strong className="text-foreground">{trait.name}:</strong>{' '}
+                      <span className="text-muted">{trait.summary}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="rounded-lg border border-accent/40 bg-accent/5 p-4 space-y-1">
