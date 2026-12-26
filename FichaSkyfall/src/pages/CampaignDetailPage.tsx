@@ -8,6 +8,8 @@ import {
   FilePlus2,
   Link2,
   Loader2,
+  Map as MapIcon,
+  Maximize2,
   Radio,
   RefreshCw,
   Save,
@@ -16,8 +18,14 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
-import type { CampaignRestrictions, ClassId, SkyfallSheet } from '@/types';
+import type {
+  CampaignRestrictions,
+  CampaignScenarioId,
+  ClassId,
+  SkyfallSheet,
+} from '@/types';
 import { dataRegistry } from '@/data/registry';
+import { CAMPAIGN_SCENARIOS, getScenarioMeta } from '@/data/maps';
 import {
   deleteCampaign,
   fetchCloudSheetById,
@@ -29,10 +37,11 @@ import {
   type CampaignDetailData,
 } from '@/services';
 import { Roll20Modal } from '@/components/sheet/Roll20Modal';
+import { InteractiveAtlasView } from '@/components/map';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 
-type DetailTab = 'sheets' | 'restrictions' | 'members';
+type DetailTab = 'sheets' | 'map' | 'restrictions' | 'members';
 
 export function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -238,7 +247,10 @@ export function CampaignDetailPage() {
                 </span>
               </div>
               <p className="text-xs text-muted">
-                {members.length} membro(s) · {sheets.length} ficha(s) vinculada(s)
+                {members.length} membro(s) · {sheets.length} ficha(s) vinculada(s) · Cenário:{' '}
+                <strong className="text-foreground">
+                  {getScenarioMeta(campaign.restrictions.worldScenario).name}
+                </strong>
               </p>
             </div>
 
@@ -317,6 +329,7 @@ export function CampaignDetailPage() {
         {(
           [
             ['sheets', `Personagens (${sheets.length})`, Users],
+            ['map', 'Mapa da Campanha', MapIcon],
             ['restrictions', 'Restrições da Mesa', Shield],
             ['members', `Membros (${members.length})`, Crown],
           ] as const
@@ -441,6 +454,46 @@ export function CampaignDetailPage() {
         </div>
       )}
 
+      {/* TAB: MAPA DA CAMPANHA */}
+      {tab === 'map' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-xs">
+            <div className="text-muted">
+              {isMaster ? (
+                <>
+                  <strong className="text-foreground">Modo Mestre:</strong> edite
+                  marcadores, regiões (arrastando vértices), rotas, anexe sub-mapas
+                  ou substitua mapas exclusivamente para esta campanha — herdando
+                  sempre a versão mais recente do Atlas oficial.
+                </>
+              ) : (
+                <>
+                  <strong className="text-foreground">Modo Jogador:</strong> explore o
+                  mapa da mesa, trace rotas, meça distâncias e crie ou gerencie
+                  marcadores de jogadores para pontuar locais e eventos da campanha.
+                </>
+              )}
+            </div>
+            <Link
+              to={`/campanhas/${campaign.id}/mapa`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground font-semibold hover:bg-primary/90 shrink-0"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              Abrir em Tela Cheia
+            </Link>
+          </div>
+
+          <InteractiveAtlasView
+            mode="campaign"
+            campaignId={campaign.id}
+            myRole={myRole}
+            currentUserId={user?.id ?? null}
+            worldScenario={campaign.restrictions.worldScenario ?? 'padrao'}
+            heightClassName="h-[72vh] min-h-[540px]"
+          />
+        </div>
+      )}
+
       {/* TAB: RESTRIÇÕES GRANULARES */}
       {tab === 'restrictions' && (
         <div className="rounded-xl border border-border bg-surface p-5 space-y-6">
@@ -507,6 +560,51 @@ export function CampaignDetailPage() {
                 Permitir Maldições na criação
               </span>
             </label>
+          </div>
+
+          {/* Cenário / Mapa Geral do Continente */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Cenário de Skyfall (Mapa Geral do Continente)
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {CAMPAIGN_SCENARIOS.map((sc) => {
+                const selected =
+                  (restrictionsDraft.worldScenario ?? 'padrao') === sc.id;
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    disabled={!isMaster}
+                    onClick={() =>
+                      setRestrictionsDraft({
+                        ...restrictionsDraft,
+                        worldScenario: sc.id as CampaignScenarioId,
+                      })
+                    }
+                    className={`text-left rounded-lg border p-2.5 flex items-center gap-2.5 transition ${
+                      selected
+                        ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                        : 'border-border bg-surface-elevated/60'
+                    } ${isMaster ? 'cursor-pointer hover:border-primary/60' : 'opacity-80'}`}
+                  >
+                    <img
+                      src={sc.previewImageUrl}
+                      alt={sc.mapName}
+                      className="w-14 h-10 rounded object-cover border border-border shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-foreground truncate">
+                        {sc.name}
+                      </div>
+                      <div className="text-[10px] text-muted truncate">
+                        {sc.mapName}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Bloqueio de Legados */}

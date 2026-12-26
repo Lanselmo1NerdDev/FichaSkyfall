@@ -1,5 +1,10 @@
 import type { ClassId, ContentPackId } from './catalog';
 
+export type CampaignScenarioId =
+  | 'padrao'
+  | 'codinome-ampulheta'
+  | 'sinfonia-sangue-macabro';
+
 export interface CampaignRestrictions {
   allowCurses: boolean;
   blockedLegacyIds: string[];
@@ -7,6 +12,8 @@ export interface CampaignRestrictions {
   blockedClassIds: ClassId[];
   blockedPathIds: string[];
   enabledPacks: ContentPackId[];
+  /** Versão do cenário de Skyfall RPG que define o mapa geral do continente na campanha */
+  worldScenario?: CampaignScenarioId;
 }
 
 export const DEFAULT_CAMPAIGN_RESTRICTIONS: CampaignRestrictions = {
@@ -16,6 +23,7 @@ export const DEFAULT_CAMPAIGN_RESTRICTIONS: CampaignRestrictions = {
   blockedClassIds: [],
   blockedPathIds: [],
   enabledPacks: ['core'],
+  worldScenario: 'padrao',
 };
 
 export interface Campaign {
