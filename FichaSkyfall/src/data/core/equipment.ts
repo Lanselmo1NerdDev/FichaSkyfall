@@ -1,6 +1,7 @@
 import type { EquipmentItemDefinition } from '@/types';
+import { EQUIPMENT_IMAGE_URL } from './referenceArt';
 
-export const CORE_EQUIPMENT: readonly EquipmentItemDefinition[] = [
+const RAW_CORE_EQUIPMENT: readonly EquipmentItemDefinition[] = [
   // === ARMAS SIMPLES (Tabela 3-3, p. 222) ===
   {
     id: 'adaga',
@@ -740,3 +741,9 @@ export const CORE_EQUIPMENT: readonly EquipmentItemDefinition[] = [
     descriptors: ['VESTIMENTA'],
   },
 ] as const;
+
+export const CORE_EQUIPMENT: readonly EquipmentItemDefinition[] =
+  RAW_CORE_EQUIPMENT.map((item) => {
+    const imageUrl = EQUIPMENT_IMAGE_URL[item.id];
+    return imageUrl ? { ...item, imageUrl } : item;
+  });

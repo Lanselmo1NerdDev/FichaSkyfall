@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useEntitlementsStore } from '@/store/useEntitlementsStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 
 const HomePage = lazy(() =>
@@ -53,12 +54,23 @@ function PageFallback() {
 
 export default function App() {
   const initAuth = useAuthStore((s) => s.initAuth);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const loadEntitlements = useEntitlementsStore((s) => s.loadEntitlements);
+  const clearEntitlements = useEntitlementsStore((s) => s.clearEntitlements);
   const rehydrateAllSheets = useSheetsStore((s) => s.rehydrateAllSheets);
 
   useEffect(() => {
     void initAuth();
     void rehydrateAllSheets();
   }, [initAuth, rehydrateAllSheets]);
+
+  useEffect(() => {
+    if (userId) {
+      void loadEntitlements();
+    } else {
+      clearEntitlements();
+    }
+  }, [userId, loadEntitlements, clearEntitlements]);
 
   return (
     <AppShell>

@@ -213,6 +213,14 @@ export function buildInitialSheet(
   if (state.backgroundSkillChoices) {
     originSkillGrants.push(...state.backgroundSkillChoices);
   }
+  if (state.legacyTalentId) {
+    const chosenTalent = dataRegistry.getTalentById(state.legacyTalentId);
+    for (const act of chosenTalent?.sheetActions ?? []) {
+      if (act.type === 'grantSkill') {
+        originSkillGrants.push(act.skillId);
+      }
+    }
+  }
 
   // Coleta perícias de classe + bônus de INT
   const classSkillGrants: SkillId[] = [

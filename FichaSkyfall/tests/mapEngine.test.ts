@@ -528,4 +528,89 @@ describe('Opath Interactive Atlas Engine', () => {
     expect(resolved.markers.find((m) => m.id === 'mk-master-custom')?.createdByMaster).toBe(true);
     expect(resolved.markers.find((m) => m.id === 'mk-player-custom')?.createdByMaster).toBe(false);
   });
+
+  it('supports Cenário Próprio with official base map or exclusively custom maps (without official maps)', () => {
+    const emptyCustom = resolveAtlasData(
+      { maps: [], markers: [], regions: [], routes: [] },
+      true,
+      'proprio',
+      { useOfficialMaps: false }
+    );
+    expect(emptyCustom.maps).toHaveLength(0);
+    expect(emptyCustom.markers).toHaveLength(0);
+    expect(emptyCustom.regions).toHaveLength(0);
+    expect(emptyCustom.routes).toHaveLength(0);
+
+    const customWithOwnMap = resolveAtlasData(
+      {
+        maps: [
+          {
+            id: 'rec-custom-world',
+            campaignId: 'camp-custom',
+            mapKey: 'custom-root-world',
+            replacesOfficialMapId: null,
+            parentMapKey: null,
+            parentMarkerId: null,
+            name: 'Continente de Aethelgard',
+            subtitle: 'Cenário Próprio',
+            description: null,
+            imageUrl: 'https://example.com/aethelgard.webp',
+            storagePath: null,
+            width: 2400,
+            height: 1600,
+            distanceUnit: 'km',
+            scaleWidthUnits: 1200,
+            hiddenFromPlayers: false,
+            createdBy: 'master-1',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+        markers: [
+          {
+            id: 'mk-aethel-cap',
+            campaignId: 'camp-custom',
+            mapKey: 'custom-root-world',
+            baseMarkerId: null,
+            name: 'Cidadela Solar',
+            category: 'capital',
+            x: 45,
+            y: 50,
+            region: null,
+            summary: 'Capital própria',
+            description: null,
+            bannerUrl: null,
+            color: '#d49a2a',
+            linkedMapKey: null,
+            hiddenFromPlayers: false,
+            deletedOverride: false,
+            createdBy: 'master-1',
+            createdByName: 'Mestre',
+            createdByMaster: true,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+      },
+      true,
+      'proprio',
+      { useOfficialMaps: false }
+    );
+
+    expect(customWithOwnMap.maps).toHaveLength(1);
+    expect(customWithOwnMap.maps[0]?.id).toBe('custom-root-world');
+    expect(customWithOwnMap.maps[0]?.isRootAtlas).toBe(true);
+    expect(customWithOwnMap.markers).toHaveLength(1);
+    expect(customWithOwnMap.markers[0]?.name).toBe('Cidadela Solar');
+
+    const customWithOfficialMap = resolveAtlasData(
+      { maps: [], markers: [] },
+      true,
+      'proprio',
+      { useOfficialMaps: true, officialMapScenario: 'codinome-ampulheta' }
+    );
+    const roots = customWithOfficialMap.maps.filter((m) => m.isRootAtlas);
+    expect(roots).toHaveLength(1);
+    expect(roots[0]?.id).toBe('opath-estradas');
+  });
 });

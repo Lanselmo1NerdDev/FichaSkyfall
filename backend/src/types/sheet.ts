@@ -151,7 +151,8 @@ export interface InventoryItem {
     | 'vestimenta'
     | 'item_geral'
     | 'consumivel'
-    | 'magitec';
+    | 'magitec'
+    | 'item_lendario';
   quantity: number;
   volume: number;
   descriptors: string[];

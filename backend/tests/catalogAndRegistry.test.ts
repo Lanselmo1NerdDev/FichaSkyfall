@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dataRegistry } from '@/data/registry';
+import { buildInitialSheet } from '@/engine/wizardRules/creationRules';
 import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 
 describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
@@ -42,8 +43,8 @@ describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
       name: 'Pacote Teste',
       legacies: [
         {
-          id: 'herculen',
-          name: 'Herculen',
+          id: 'homebrew-celestial',
+          name: 'Celestial Homebrew',
           packId: 'core',
           summary: 'Teste',
           ageText: '20 anéis',
@@ -56,8 +57,68 @@ describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
         },
       ],
     });
-    expect(dataRegistry.getLegacyById('herculen')?.name).toBe('Herculen');
+    expect(dataRegistry.getLegacyById('homebrew-celestial')?.name).toBe(
+      'Celestial Homebrew'
+    );
     dataRegistry.unregisterRuntimePack('homebrew-test');
-    expect(dataRegistry.getLegacyById('herculen')).toBeUndefined();
+    expect(dataRegistry.getLegacyById('homebrew-celestial')).toBeUndefined();
+  });
+
+  it('aplica bônus automáticos dos legados das expansões no motor de cálculo', () => {
+    const baseAttrs = { FOR: 3, DES: 2, CON: 1, INT: 1, SAB: 0, CAR: -1 };
+
+    const herculenSheet = buildInitialSheet(
+      {
+        enabledPacks: ['core', 'sangue-macabro'],
+        legacyId: 'herculen',
+        heritageId: 'herculen-myxo',
+        legacyTalentId: 'herculen-peso-do-metal',
+        backgroundId: 'guarda',
+        classId: 'combatente',
+        attributeMethod: 'fixed',
+        baseAttributes: baseAttrs,
+        fixedBonusAttribute: 'CON',
+        name: 'Dona Joana',
+      },
+      'test-herculen'
+    );
+    expect(herculenSheet.computed.physicalDamageReduction).toBeGreaterThanOrEqual(2);
+    expect(herculenSheet.computed.resistances).toContain('Especial');
+
+    const jotunSheet = buildInitialSheet(
+      {
+        enabledPacks: ['core', 'codinome-ampulheta'],
+        legacyId: 'jotun',
+        heritageId: 'jotun-ossea',
+        legacyTalentId: 'jotun-campeao-arremesso',
+        backgroundId: 'guarda',
+        classId: 'combatente',
+        attributeMethod: 'fixed',
+        baseAttributes: baseAttrs,
+        fixedBonusAttribute: 'FOR',
+        name: 'Vhyurm',
+      },
+      'test-jotun'
+    );
+    expect(jotunSheet.computed.immunities).toContain('Gélido');
+    expect(jotunSheet.originSkillGrants).toContain('preparo_fisico');
+    expect(jotunSheet.computed.maxVolume).toBeGreaterThanOrEqual(15);
+
+    const nagaSheet = buildInitialSheet(
+      {
+        enabledPacks: ['core', 'codinome-ampulheta'],
+        legacyId: 'naga',
+        heritageId: 'naga-altiva',
+        legacyTalentId: 'naga-errante',
+        backgroundId: 'guarda',
+        classId: 'especialista',
+        attributeMethod: 'fixed',
+        baseAttributes: baseAttrs,
+        fixedBonusAttribute: 'DES',
+        name: 'Swamori',
+      },
+      'test-naga'
+    );
+    expect(nagaSheet.computed.effectiveDisplacement).toBe(12);
   });
 });

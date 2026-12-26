@@ -31,8 +31,13 @@ import {
   type RollQueryContext,
 } from '@/data';
 import { useDiceStore } from '@/store/useDiceStore';
+import {
+  resolveUnlockedExpansionPacks,
+  useEntitlementsStore,
+} from '@/store/useEntitlementsStore';
 import type {
   AttributeKey,
+  ContentPackId,
   DiceRollSpec,
   EquipmentItemDefinition,
   InventoryItem,
@@ -40,7 +45,7 @@ import type {
   SkillId,
   SkyfallSheet,
 } from '@/types';
-import { ATTRIBUTE_KEYS } from '@/types';
+import { ATTRIBUTE_KEYS, DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 
 interface Props {
   sheet: SkyfallSheet;
@@ -71,6 +76,21 @@ export function SheetTabs({
   onOpenActiveEffects,
 }: Props) {
   const { roll, advantageMode } = useDiceStore();
+  const ownedPacks = useEntitlementsStore((s) => s.ownedPacks);
+  const devSimulateNormalUser = useEntitlementsStore(
+    (s) => s.devSimulateNormalUser
+  );
+  const unlockedExpansions = resolveUnlockedExpansionPacks({
+    ownedPacks,
+    devSimulateNormalUser,
+  });
+  const allowedSheetPacks: ContentPackId[] = Array.from(
+    new Set<ContentPackId>([
+      'core',
+      ...(sheet.enabledPacks ?? []),
+      ...unlockedExpansions,
+    ])
+  );
   const [tab, setTab] = useState<TabKey>('skills');
   const [rollAttrOverride, setRollAttrOverride] = useState<Partial<Record<SkillId, AttributeKey>>>({});
   const [newAptitudeName, setNewAptitudeName] = useState('');
@@ -1432,7 +1452,10 @@ export function SheetTabs({
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
               {dataRegistry
-                .getEquipment()
+                .getEquipment({
+                  ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+                  enabledPacks: allowedSheetPacks,
+                })
                 .filter((i) => i.name.toLowerCase().includes(itemSearch.toLowerCase()))
                 .map((item) => (
                   <button

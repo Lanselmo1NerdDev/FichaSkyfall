@@ -10,9 +10,11 @@ import type {
   EquipmentItemDefinition,
   LegacyDefinition,
   PathDefinition,
+  SpecialMaterialDefinition,
   SpellDefinition,
   SpellLayer,
   TalentDefinition,
+  UniverseLoreDefinition,
 } from '@/types';
 import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 import { CORE_LEGACIES } from './core/legacies';
@@ -24,6 +26,14 @@ import { CORE_DEITIES } from './core/deities';
 import { CORE_EQUIPMENT } from './core/equipment';
 import { CORE_SPELLS } from './core/spells';
 import { CORE_CONDITIONS } from './conditions';
+import {
+  ALL_UNIVERSE_LORE,
+  EXPANSION_EQUIPMENT,
+  EXPANSION_HERITAGES,
+  EXPANSION_LEGACIES,
+  EXPANSION_LEGACY_ART,
+  EXPANSION_SPECIAL_MATERIALS,
+} from './expansions';
 
 export interface RuntimeContentPack {
   id: string;
@@ -70,6 +80,47 @@ class DataRegistry {
     return packId === 'core' || enabledPacks.includes(packId);
   }
 
+  private hydrateLegacy(
+    legacy: LegacyDefinition,
+    enabledPacks?: readonly ContentPackId[]
+  ): LegacyDefinition {
+    const extraHeritages = EXPANSION_HERITAGES.filter(
+      (h) =>
+        h.legacyId === legacy.id &&
+        (!enabledPacks ||
+          !h.packId ||
+          this.isPackEnabled(h.packId, enabledPacks))
+    );
+    const baseHeritages = enabledPacks
+      ? legacy.heritages.filter(
+          (h) => !h.packId || this.isPackEnabled(h.packId, enabledPacks)
+        )
+      : legacy.heritages;
+
+    const extraArt = EXPANSION_LEGACY_ART.filter(
+      (entry) =>
+        entry.legacyId === legacy.id &&
+        (!enabledPacks || this.isPackEnabled(entry.packId, enabledPacks))
+    ).map((entry) => entry.art);
+
+    if (
+      extraHeritages.length === 0 &&
+      extraArt.length === 0 &&
+      baseHeritages.length === legacy.heritages.length
+    ) {
+      return legacy;
+    }
+
+    return {
+      ...legacy,
+      heritages: [...baseHeritages, ...extraHeritages],
+      referenceArt:
+        legacy.referenceArt || extraArt.length > 0
+          ? [...(legacy.referenceArt ?? []), ...extraArt]
+          : undefined,
+    };
+  }
+
   getLegacies(
     restrictions: CampaignRestrictions = DEFAULT_CAMPAIGN_RESTRICTIONS
   ): LegacyDefinition[] {
@@ -77,18 +128,23 @@ class DataRegistry {
     const runtime = Array.from(this.runtimePacks.values()).flatMap(
       (p) => p.legacies ?? []
     );
-    return [...CORE_LEGACIES, ...runtime].filter(
-      (item) =>
-        this.isPackEnabled(item.packId, restrictions.enabledPacks) &&
-        !blocked.has(item.id)
-    );
+    return [...CORE_LEGACIES, ...EXPANSION_LEGACIES, ...runtime]
+      .filter(
+        (item) =>
+          this.isPackEnabled(item.packId, restrictions.enabledPacks) &&
+          !blocked.has(item.id)
+      )
+      .map((item) => this.hydrateLegacy(item, restrictions.enabledPacks));
   }
 
   getLegacyById(id: string): LegacyDefinition | undefined {
     const runtime = Array.from(this.runtimePacks.values()).flatMap(
       (p) => p.legacies ?? []
     );
-    return [...CORE_LEGACIES, ...runtime].find((item) => item.id === id);
+    const found = [...CORE_LEGACIES, ...EXPANSION_LEGACIES, ...runtime].find(
+      (item) => item.id === id
+    );
+    return found ? this.hydrateLegacy(found) : undefined;
   }
 
   getCurses(
@@ -198,7 +254,7 @@ class DataRegistry {
     const runtime = Array.from(this.runtimePacks.values()).flatMap(
       (p) => p.equipment ?? []
     );
-    return [...CORE_EQUIPMENT, ...runtime].filter((item) =>
+    return [...CORE_EQUIPMENT, ...EXPANSION_EQUIPMENT, ...runtime].filter((item) =>
       this.isPackEnabled(item.packId, restrictions.enabledPacks)
     );
   }
@@ -207,7 +263,25 @@ class DataRegistry {
     const runtime = Array.from(this.runtimePacks.values()).flatMap(
       (p) => p.equipment ?? []
     );
-    return [...CORE_EQUIPMENT, ...runtime].find((item) => item.id === id);
+    return [...CORE_EQUIPMENT, ...EXPANSION_EQUIPMENT, ...runtime].find(
+      (item) => item.id === id
+    );
+  }
+
+  getSpecialMaterials(
+    restrictions: CampaignRestrictions = DEFAULT_CAMPAIGN_RESTRICTIONS
+  ): SpecialMaterialDefinition[] {
+    return EXPANSION_SPECIAL_MATERIALS.filter((item) =>
+      this.isPackEnabled(item.packId, restrictions.enabledPacks)
+    );
+  }
+
+  getUniverses(
+    restrictions: CampaignRestrictions = DEFAULT_CAMPAIGN_RESTRICTIONS
+  ): UniverseLoreDefinition[] {
+    return ALL_UNIVERSE_LORE.filter((item) =>
+      this.isPackEnabled(item.packId, restrictions.enabledPacks)
+    );
   }
 
   getConditions(): ConditionDefinition[] {
@@ -219,7 +293,14 @@ class DataRegistry {
   }
 
   getAllTalents(): TalentDefinition[] {
-    const fromLegacies = this.getLegacies().flatMap((l) => l.talents);
+    const runtimeLegacies = Array.from(this.runtimePacks.values()).flatMap(
+      (p) => p.legacies ?? []
+    );
+    const fromLegacies = [
+      ...CORE_LEGACIES,
+      ...EXPANSION_LEGACIES,
+      ...runtimeLegacies,
+    ].flatMap((l) => l.talents);
     const fromCurses = this.getCurses().flatMap((c) => c.talents);
     const fromClasses = CORE_CLASSES.flatMap((c) => c.talents);
     const fromPaths = this.getPaths().flatMap((p) => p.talents);

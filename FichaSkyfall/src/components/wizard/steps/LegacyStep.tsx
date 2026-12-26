@@ -1,5 +1,6 @@
 import { AlertTriangle, BookOpen, Check, Sparkles } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
+import { getExpansionPackMeta } from '@/data/expansions';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
 import type { CampaignRestrictions, CreationWizardState } from '@/types';
 
@@ -13,10 +14,10 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
   const legacies = dataRegistry.getLegacies(restrictions);
   const curses = dataRegistry.getCurses(restrictions);
   const selectedLegacy = state.legacyId
-    ? dataRegistry.getLegacyById(state.legacyId)
+    ? legacies.find((l) => l.id === state.legacyId)
     : undefined;
   const selectedCurse = state.curseId
-    ? dataRegistry.getCurseById(state.curseId)
+    ? curses.find((c) => c.id === state.curseId)
     : undefined;
 
   const availableTalents = [
@@ -73,14 +74,19 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
                     {legacy.summary}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5 mt-3 text-[11px] text-muted">
-                  <span className="px-2 py-0.5 rounded bg-surface border border-border">
-                    {legacy.size}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-surface border border-border">
-                    {legacy.displacement} m
-                  </span>
-                </div>
+                  <div className="flex flex-wrap gap-1.5 mt-3 text-[11px] text-muted">
+                    <span className="px-2 py-0.5 rounded bg-surface border border-border">
+                      {legacy.size}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-surface border border-border">
+                      {legacy.displacement} m
+                    </span>
+                    {getExpansionPackMeta(legacy.packId) && (
+                      <span className="px-2 py-0.5 rounded bg-accent/15 border border-accent/30 text-accent font-semibold">
+                        {getExpansionPackMeta(legacy.packId)!.shortName}
+                      </span>
+                    )}
+                  </div>
               </button>
             );
           })}
@@ -96,7 +102,14 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
               artworks={selectedLegacy.referenceArt}
               title={selectedLegacy.name}
               subtitle="Referência Visual · Legado"
-              activeHeritageId={state.heritageId}
+              activeChoices={{
+                legacyId: state.legacyId,
+                heritageId: state.heritageId,
+                curseId: state.curseId,
+                classId: state.classId,
+                backgroundId: state.backgroundId,
+                talentId: state.legacyTalentId,
+              }}
               variant="inline"
             />
           </div>
@@ -243,6 +256,14 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
               artworks={selectedCurse.referenceArt}
               title={selectedCurse.name}
               subtitle="Referência Visual · Maldição"
+              activeChoices={{
+                legacyId: state.legacyId,
+                heritageId: state.heritageId,
+                curseId: state.curseId,
+                classId: state.classId,
+                backgroundId: state.backgroundId,
+                talentId: state.legacyTalentId,
+              }}
               variant="inline"
               accentTone="danger"
             />

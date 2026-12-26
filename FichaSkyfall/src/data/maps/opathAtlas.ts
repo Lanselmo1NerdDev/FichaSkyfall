@@ -4,6 +4,7 @@ import type {
   MapMarker,
   MapRegionOverlay,
   MapRouteEdge,
+  OfficialScenarioId,
 } from '@/types';
 
 export interface CampaignScenarioOption {
@@ -13,9 +14,12 @@ export interface CampaignScenarioOption {
   rootMapId: string;
   description: string;
   previewImageUrl: string;
+  isCustom?: boolean;
 }
 
-export const CAMPAIGN_SCENARIOS: readonly CampaignScenarioOption[] = [
+export const OFFICIAL_CAMPAIGN_SCENARIOS: readonly (CampaignScenarioOption & {
+  id: OfficialScenarioId;
+})[] = [
   {
     id: 'padrao',
     name: 'Cenário Padrão',
@@ -45,11 +49,43 @@ export const CAMPAIGN_SCENARIOS: readonly CampaignScenarioOption[] = [
   },
 ];
 
+export const CUSTOM_CAMPAIGN_SCENARIO: CampaignScenarioOption = {
+  id: 'proprio',
+  name: 'Cenário Próprio',
+  mapName: 'Mapa padrão ou personalizado',
+  rootMapId: '',
+  description:
+    'Escolha se usa os mapas padrão ou configura o seu próprio, e defina quais legados, maldições, classes e trilhas estarão disponíveis.',
+  previewImageUrl: '',
+  isCustom: true,
+};
+
+export const CAMPAIGN_SCENARIOS: readonly CampaignScenarioOption[] = [
+  ...OFFICIAL_CAMPAIGN_SCENARIOS,
+  CUSTOM_CAMPAIGN_SCENARIO,
+];
+
+export interface ScenarioMapResolutionOptions {
+  useOfficialMaps?: boolean;
+  officialMapScenario?: OfficialScenarioId;
+}
+
 export function getScenarioRootMapId(
-  scenario: CampaignScenarioId = 'padrao'
+  scenario: CampaignScenarioId = 'padrao',
+  options?: ScenarioMapResolutionOptions
 ): string {
+  if (scenario === 'proprio') {
+    if (options?.useOfficialMaps === false) {
+      return '';
+    }
+    const base = options?.officialMapScenario ?? 'padrao';
+    return (
+      OFFICIAL_CAMPAIGN_SCENARIOS.find((s) => s.id === base)?.rootMapId ??
+      'opath-continente'
+    );
+  }
   return (
-    CAMPAIGN_SCENARIOS.find((s) => s.id === scenario)?.rootMapId ??
+    OFFICIAL_CAMPAIGN_SCENARIOS.find((s) => s.id === scenario)?.rootMapId ??
     'opath-continente'
   );
 }

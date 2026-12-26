@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
@@ -7,13 +7,104 @@ import {
   ImageOff,
   X,
 } from 'lucide-react';
-import type { ReferenceArt } from '@/types';
+import type { ClassId, ReferenceArt, ReferenceArtContext } from '@/types';
+
+export interface ReferenceArtActiveChoices {
+  legacyId?: string;
+  heritageId?: string;
+  curseId?: string;
+  classId?: ClassId;
+  pathId?: string;
+  backgroundId?: string;
+  talentId?: string;
+}
+
+export function scoreReferenceArtMatch(
+  art: ReferenceArt,
+  choices: ReferenceArtActiveChoices
+): number {
+  let hasCondition = false;
+  let score = 0;
+
+  if (art.curseId) {
+    hasCondition = true;
+    if (art.curseId !== choices.curseId) return 0;
+    score += 100;
+  }
+  if (art.legacyId) {
+    hasCondition = true;
+    if (art.legacyId !== choices.legacyId) return 0;
+    score += 100;
+  }
+  if (art.pathId) {
+    hasCondition = true;
+    if (art.pathId !== choices.pathId) return 0;
+    score += 40;
+  }
+  if (art.classId) {
+    hasCondition = true;
+    if (art.classId !== choices.classId) return 0;
+    score += 30;
+  }
+  if (art.backgroundId) {
+    hasCondition = true;
+    if (art.backgroundId !== choices.backgroundId) return 0;
+    score += 25;
+  }
+  if (art.talentId) {
+    hasCondition = true;
+    if (art.talentId !== choices.talentId) return 0;
+    score += 20;
+  }
+  if (art.heritageId) {
+    hasCondition = true;
+    if (art.heritageId !== choices.heritageId) return 0;
+    score += 10;
+  }
+
+  return hasCondition ? score : 0;
+}
+
+export function resolveReferenceArtworks(
+  artworks: readonly ReferenceArt[] | undefined,
+  context: ReferenceArtContext,
+  choices: ReferenceArtActiveChoices = {}
+): ReferenceArt[] {
+  if (!artworks || artworks.length === 0) return [];
+
+  const withOriginalIdx = artworks
+    .map((art, originalIdx) => ({ art, originalIdx }))
+    .filter(({ art }) => {
+      if (art.contexts && !art.contexts.includes(context)) return false;
+      if (art.onlyWhenMatched) {
+        return context === 'wizard' && scoreReferenceArtMatch(art, choices) > 0;
+      }
+      return true;
+    });
+
+  withOriginalIdx.sort((a, b) => {
+    const orderA =
+      context === 'wizard'
+        ? (a.art.wizardOrder ?? Number.MAX_SAFE_INTEGER)
+        : (a.art.encyclopediaOrder ?? Number.MAX_SAFE_INTEGER);
+    const orderB =
+      context === 'wizard'
+        ? (b.art.wizardOrder ?? Number.MAX_SAFE_INTEGER)
+        : (b.art.encyclopediaOrder ?? Number.MAX_SAFE_INTEGER);
+    if (orderA !== orderB) return orderA - orderB;
+    return a.originalIdx - b.originalIdx;
+  });
+
+  return withOriginalIdx.map(({ art }) => art);
+}
 
 interface ReferenceArtViewerProps {
   artworks?: ReferenceArt[];
   title: string;
   subtitle?: string;
   activeHeritageId?: string;
+  activeChoices?: ReferenceArtActiveChoices;
+  context?: ReferenceArtContext;
   variant?: 'sidebar' | 'inline' | 'encyclopedia';
   accentTone?: 'accent' | 'danger';
   className?: string;
@@ -24,30 +115,73 @@ export function ReferenceArtViewer({
   title,
   subtitle,
   activeHeritageId,
+  activeChoices,
+  context,
   variant = 'sidebar',
   accentTone = 'accent',
   className = '',
 }: ReferenceArtViewerProps) {
-  const items = artworks ?? [];
-  const [index, setIndex] = useState(0);
+  const effectiveContext: ReferenceArtContext =
+    context ?? (variant === 'encyclopedia' ? 'encyclopedia' : 'wizard');
+
+  const mergedChoices: ReferenceArtActiveChoices = useMemo(
+    () => ({
+      ...activeChoices,
+      heritageId: activeChoices?.heritageId ?? activeHeritageId,
+    }),
+    [
+      activeChoices?.legacyId,
+      activeChoices?.heritageId,
+      activeChoices?.curseId,
+      activeChoices?.classId,
+      activeChoices?.pathId,
+      activeChoices?.backgroundId,
+      activeChoices?.talentId,
+      activeHeritageId,
+    ]
+  );
+
+  const items = useMemo(
+    () => resolveReferenceArtworks(artworks, effectiveContext, mergedChoices),
+    [artworks, effectiveContext, mergedChoices]
+  );
+
+  const bestMatchIdx = useMemo(() => {
+    if (effectiveContext !== 'wizard' || items.length === 0) return 0;
+    let bestIdx = 0;
+    let bestScore = 0;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item) continue;
+      const score = scoreReferenceArtMatch(item, mergedChoices);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }, [effectiveContext, items, mergedChoices]);
+
+  const [index, setIndex] = useState(bestMatchIdx);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  // Sincroniza índice ao trocar de legado/maldição ou herança correspondente
+  // Sincroniza índice ao trocar de legado/maldição ou escolhas ativas na criação
   const itemsKey = items.map((item) => item.src).join('|');
+  const choicesKey = [
+    mergedChoices.legacyId ?? '',
+    mergedChoices.heritageId ?? '',
+    mergedChoices.curseId ?? '',
+    mergedChoices.classId ?? '',
+    mergedChoices.pathId ?? '',
+    mergedChoices.backgroundId ?? '',
+    mergedChoices.talentId ?? '',
+  ].join('|');
+
   useEffect(() => {
-    if (activeHeritageId) {
-      const matchIdx = items.findIndex(
-        (item) => item.heritageId === activeHeritageId
-      );
-      if (matchIdx >= 0) {
-        setIndex(matchIdx);
-        return;
-      }
-    }
-    setIndex(0);
-  }, [itemsKey, activeHeritageId]);
+    setIndex(bestMatchIdx);
+  }, [itemsKey, choicesKey, bestMatchIdx]);
 
   const safeIndex = items.length > 0 ? Math.min(index, items.length - 1) : 0;
   const current = items[safeIndex];

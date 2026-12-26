@@ -42,8 +42,8 @@ describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
       name: 'Pacote Teste',
       legacies: [
         {
-          id: 'herculen',
-          name: 'Herculen',
+          id: 'homebrew-celestial',
+          name: 'Celestial Homebrew',
           packId: 'core',
           summary: 'Teste',
           ageText: '20 anéis',
@@ -56,8 +56,10 @@ describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
         },
       ],
     });
-    expect(dataRegistry.getLegacyById('herculen')?.name).toBe('Herculen');
+    expect(dataRegistry.getLegacyById('homebrew-celestial')?.name).toBe(
+      'Celestial Homebrew'
+    );
     dataRegistry.unregisterRuntimePack('homebrew-test');
-    expect(dataRegistry.getLegacyById('herculen')).toBeUndefined();
+    expect(dataRegistry.getLegacyById('homebrew-celestial')).toBeUndefined();
   });
 });

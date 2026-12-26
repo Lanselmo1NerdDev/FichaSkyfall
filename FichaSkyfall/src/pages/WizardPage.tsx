@@ -9,16 +9,26 @@ import {
   Loader2,
   RotateCcw,
   Shield,
+  Sparkles,
 } from 'lucide-react';
 import type {
   Campaign,
+  CampaignRestrictions,
+  ContentPackId,
   CreationStepId,
   CreationWizardState,
+  ExpansionPackId,
   WizardEvaluationResult,
 } from '@/types';
+import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 import { dataRegistry } from '@/data/registry';
+import { EXPANSION_PACKS_META, getExpansionPackMeta } from '@/data/expansions';
 import { getCampaignById, isSupabaseConfigured, rulesApi } from '@/services';
 import { useAuthStore } from '@/store/useAuthStore';
+import {
+  resolveUnlockedExpansionPacks,
+  useEntitlementsStore,
+} from '@/store/useEntitlementsStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import { LegacyStep } from '@/components/wizard/steps/LegacyStep';
 import { BackgroundStep } from '@/components/wizard/steps/BackgroundStep';
@@ -66,6 +76,15 @@ export function WizardPage() {
   const [searchParams] = useSearchParams();
   const campaignIdParam = searchParams.get('campaignId') ?? undefined;
   const { user } = useAuthStore();
+  const ownedPacks = useEntitlementsStore((s) => s.ownedPacks);
+  const devSimulateNormalUser = useEntitlementsStore(
+    (s) => s.devSimulateNormalUser
+  );
+  const unlockedExpansions = useMemo(
+    () =>
+      resolveUnlockedExpansionPacks({ ownedPacks, devSimulateNormalUser }),
+    [ownedPacks, devSimulateNormalUser]
+  );
   const {
     wizardDraft,
     wizardDraftStep,
@@ -105,11 +124,67 @@ export function WizardPage() {
 
   const state: CreationWizardState = useMemo(() => {
     const base = wizardDraft ?? INITIAL_DRAFT;
-    if (campaignIdParam && base.campaignId !== campaignIdParam) {
-      return { ...base, campaignId: campaignIdParam };
+    const effectiveCampaignId = campaignIdParam ?? base.campaignId;
+    if (campaign) {
+      return {
+        ...base,
+        campaignId: campaign.id,
+        enabledPacks: campaign.restrictions.enabledPacks,
+      };
     }
-    return base;
-  }, [wizardDraft, campaignIdParam]);
+    const allowedStandalonePacks: ContentPackId[] = [
+      'core',
+      ...(base.enabledPacks ?? []).filter(
+        (p): p is ExpansionPackId =>
+          p !== 'core' && unlockedExpansions.includes(p)
+      ),
+    ];
+    return {
+      ...base,
+      ...(effectiveCampaignId ? { campaignId: effectiveCampaignId } : {}),
+      enabledPacks: allowedStandalonePacks,
+    };
+  }, [wizardDraft, campaignIdParam, campaign, unlockedExpansions]);
+
+  const effectiveRestrictions: CampaignRestrictions = useMemo(
+    () =>
+      campaign?.restrictions ?? {
+        ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+        enabledPacks: state.enabledPacks ?? ['core'],
+      },
+    [campaign, state.enabledPacks]
+  );
+
+  const handleToggleStandaloneExpansion = (packId: ExpansionPackId) => {
+    const current = state.enabledPacks ?? ['core'];
+    const enabling = !current.includes(packId);
+    const nextPacks: ContentPackId[] = enabling
+      ? Array.from(new Set([...current, packId]))
+      : current.filter((p) => p !== packId);
+
+    const nextRestrictions: CampaignRestrictions = {
+      ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+      enabledPacks: nextPacks,
+    };
+    const nextLegacies = dataRegistry.getLegacies(nextRestrictions);
+    const patch: Partial<CreationWizardState> = { enabledPacks: nextPacks };
+
+    if (state.legacyId) {
+      const stillLegacy = nextLegacies.find((l) => l.id === state.legacyId);
+      if (!stillLegacy) {
+        patch.legacyId = undefined;
+        patch.heritageId = undefined;
+        patch.legacyTalentId = undefined;
+      } else if (
+        state.heritageId &&
+        !stillLegacy.heritages.some((h) => h.id === state.heritageId)
+      ) {
+        patch.heritageId = stillLegacy.heritages[0]?.id;
+      }
+    }
+
+    updateState(patch);
+  };
 
   // Avaliação completa das regras do Wizard no backend (passos, validações, limites e preview)
   useEffect(() => {
@@ -162,11 +237,20 @@ export function WizardPage() {
   const preview = evaluation?.preview ?? null;
 
   const selectedLegacy = state.legacyId
-    ? dataRegistry.getLegacyById(state.legacyId)
+    ? dataRegistry
+        .getLegacies(effectiveRestrictions)
+        .find((l) => l.id === state.legacyId)
     : undefined;
   const selectedCurse = state.curseId
-    ? dataRegistry.getCurseById(state.curseId)
+    ? dataRegistry
+        .getCurses(effectiveRestrictions)
+        .find((c) => c.id === state.curseId)
     : undefined;
+
+  const hasLegacyCurseArt = Boolean(
+    state.curseId &&
+      selectedLegacy?.referenceArt?.some((art) => art.curseId === state.curseId)
+  );
 
   useEffect(() => {
     if (!selectedCurse && sidebarArtTab === 'curse') {
@@ -176,15 +260,34 @@ export function WizardPage() {
 
   useEffect(() => {
     if (state.curseId) {
-      setSidebarArtTab('curse');
+      setSidebarArtTab(hasLegacyCurseArt ? 'legacy' : 'curse');
     }
-  }, [state.curseId]);
+  }, [state.curseId, hasLegacyCurseArt]);
 
   useEffect(() => {
     if (state.legacyId) {
       setSidebarArtTab('legacy');
     }
   }, [state.legacyId, state.heritageId]);
+
+  const activeArtChoices = useMemo(
+    () => ({
+      legacyId: state.legacyId,
+      heritageId: state.heritageId,
+      curseId: state.curseId,
+      classId: state.classId,
+      backgroundId: state.backgroundId,
+      talentId: state.legacyTalentId,
+    }),
+    [
+      state.legacyId,
+      state.heritageId,
+      state.curseId,
+      state.classId,
+      state.backgroundId,
+      state.legacyTalentId,
+    ]
+  );
 
   const legacyName = selectedLegacy?.name ?? '—';
   const className = state.classId
@@ -243,8 +346,56 @@ export function WizardPage() {
           <span className="text-muted">
             Nível inicial da mesa:{' '}
             <strong className="text-foreground">{campaign.startingLevel}</strong>
+            {campaign.restrictions.enabledPacks.filter((p) => p !== 'core').length >
+              0 && (
+              <>
+                {' · '}Expansões da mesa:{' '}
+                <strong className="text-foreground">
+                  {campaign.restrictions.enabledPacks
+                    .filter((p) => p !== 'core')
+                    .map((p) => getExpansionPackMeta(p)?.shortName ?? p)
+                    .join(', ')}
+                </strong>
+              </>
+            )}
             {' · '}Restrições do Mestre aplicadas automaticamente.
           </span>
+        </div>
+      )}
+
+      {!campaign && unlockedExpansions.length > 0 && (
+        <div className="rounded-lg border border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-foreground font-semibold">
+            <Sparkles className="w-4 h-4 text-accent shrink-0" />
+            <span>Incluir expansões nesta ficha:</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {EXPANSION_PACKS_META.filter((p) =>
+              unlockedExpansions.includes(p.id)
+            ).map((pack) => {
+              const checked = (state.enabledPacks ?? ['core']).includes(pack.id);
+              return (
+                <label
+                  key={pack.id}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border cursor-pointer transition ${
+                    checked
+                      ? 'border-primary bg-primary/15 text-foreground font-semibold'
+                      : 'border-border bg-surface-elevated text-muted hover:text-foreground'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => handleToggleStandaloneExpansion(pack.id)}
+                    className="accent-accent"
+                  />
+                  <span>
+                    {pack.name} ({pack.universeCode})
+                  </span>
+                </label>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -310,7 +461,7 @@ export function WizardPage() {
             <LegacyStep
               state={state}
               onChange={updateState}
-              restrictions={campaign?.restrictions}
+              restrictions={effectiveRestrictions}
             />
           )}
           {currentStep === 'background' && (
@@ -320,7 +471,7 @@ export function WizardPage() {
             <ClassStep
               state={state}
               onChange={updateState}
-              restrictions={campaign?.restrictions}
+              restrictions={effectiveRestrictions}
             />
           )}
           {currentStep === 'attributes' && (
@@ -424,6 +575,7 @@ export function WizardPage() {
                   artworks={selectedCurse.referenceArt}
                   title={selectedCurse.name}
                   subtitle="Referência Visual · Maldição"
+                  activeChoices={activeArtChoices}
                   variant="sidebar"
                   accentTone="danger"
                 />
@@ -432,7 +584,7 @@ export function WizardPage() {
                   artworks={selectedLegacy.referenceArt}
                   title={selectedLegacy.name}
                   subtitle="Referência Visual · Legado"
-                  activeHeritageId={state.heritageId}
+                  activeChoices={activeArtChoices}
                   variant="sidebar"
                 />
               ) : (

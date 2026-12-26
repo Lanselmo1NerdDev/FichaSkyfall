@@ -6,6 +6,7 @@ import {
   Compass,
   Crown,
   Flame,
+  Globe2,
   Search,
   Skull,
   Sparkles,
@@ -13,8 +14,17 @@ import {
   Users,
 } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
+import {
+  EXPANSION_PACKS_META,
+  getExpansionPackMeta,
+} from '@/data/expansions';
 import { SKILLS_BY_ID } from '@/data/skills';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
+import {
+  resolveEnabledContentPacks,
+  resolveUnlockedExpansionPacks,
+  useEntitlementsStore,
+} from '@/store/useEntitlementsStore';
 import {
   DiamondDivider,
   ShatteredBadge,
@@ -27,12 +37,15 @@ import {
 import type {
   AbilityBlock,
   ActionExecution,
+  CampaignRestrictions,
+  ContentPackId,
   EquipmentCategory,
   PathCategory,
   SkillId,
   SpellLayer,
   SpellType,
 } from '@/types';
+import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 
 type CompendiumTab =
   | 'legacies'
@@ -43,7 +56,8 @@ type CompendiumTab =
   | 'deities'
   | 'spells'
   | 'equipment'
-  | 'conditions';
+  | 'conditions'
+  | 'universes';
 
 const EXECUTION_LABELS: Record<ActionExecution, string> = {
   acao: 'Ação',
@@ -85,6 +99,7 @@ const EQUIPMENT_CATEGORY_LABELS: Record<EquipmentCategory, string> = {
   item_geral: 'Item Geral',
   consumivel: 'Consumível',
   magitec: 'Magitec',
+  item_lendario: 'Item Lendário',
 };
 
 function formatSkillOption(opt: SkillId | 'aptidao_any' | 'skill_any'): string {
@@ -137,7 +152,26 @@ function EmptyCompendiumState({ label }: { label: string }) {
 }
 
 export function EncyclopediaPage() {
+  const ownedPacks = useEntitlementsStore((s) => s.ownedPacks);
+  const devSimulateNormalUser = useEntitlementsStore(
+    (s) => s.devSimulateNormalUser
+  );
+  const setDevSimulateNormalUser = useEntitlementsStore(
+    (s) => s.setDevSimulateNormalUser
+  );
+
+  const unlockedExpansions = useMemo(
+    () =>
+      resolveUnlockedExpansionPacks({ ownedPacks, devSimulateNormalUser }),
+    [ownedPacks, devSimulateNormalUser]
+  );
+  const enabledContentPacks = useMemo(
+    () => resolveEnabledContentPacks({ ownedPacks, devSimulateNormalUser }),
+    [ownedPacks, devSimulateNormalUser]
+  );
+
   const [tab, setTab] = useState<CompendiumTab>('legacies');
+  const [packFilter, setPackFilter] = useState<ContentPackId | 'all'>('all');
   const [query, setQuery] = useState('');
   const [pathCategory, setPathCategory] = useState<PathCategory | 'all'>('all');
   const [spellLayer, setSpellLayer] = useState<SpellLayer | 'all'>('all');
@@ -146,7 +180,47 @@ export function EncyclopediaPage() {
     'all'
   );
 
-  const counts = dataRegistry.getCatalogSummary();
+  const activeTab: CompendiumTab =
+    tab === 'universes' && unlockedExpansions.length === 0 ? 'legacies' : tab;
+
+  const activePackFilter: ContentPackId | 'all' =
+    packFilter !== 'all' && !enabledContentPacks.includes(packFilter)
+      ? 'all'
+      : packFilter;
+
+  const compendiumRestrictions = useMemo<CampaignRestrictions>(
+    () => ({
+      ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+      enabledPacks: enabledContentPacks,
+    }),
+    [enabledContentPacks]
+  );
+
+  const counts = useMemo(
+    () => dataRegistry.getCatalogSummary(compendiumRestrictions),
+    [compendiumRestrictions]
+  );
+  const universes = useMemo(
+    () =>
+      dataRegistry.getUniverses(compendiumRestrictions).filter((u) => {
+        if (activePackFilter !== 'all' && u.packId !== activePackFilter)
+          return false;
+        if (!query.trim()) return true;
+        const ql = query.trim().toLowerCase();
+        return (
+          u.name.toLowerCase().includes(ql) ||
+          u.code.toLowerCase().includes(ql) ||
+          u.tagline.toLowerCase().includes(ql) ||
+          u.paragraphs.some((p) => p.toLowerCase().includes(ql))
+        );
+      }),
+    [compendiumRestrictions, activePackFilter, query]
+  );
+  const specialMaterials = useMemo(
+    () => dataRegistry.getSpecialMaterials(compendiumRestrictions),
+    [compendiumRestrictions]
+  );
+
   const q = query.trim().toLowerCase();
 
   const tabs: Array<{
@@ -179,11 +253,27 @@ export function EncyclopediaPage() {
       count: counts.conditions,
       icon: AlertTriangle,
     },
+    ...(unlockedExpansions.length > 0
+      ? [
+          {
+            id: 'universes' as const,
+            label: 'Universos',
+            count: dataRegistry.getUniverses(compendiumRestrictions).length,
+            icon: Globe2,
+          },
+        ]
+      : []),
   ];
 
   const legacies = useMemo(
     () =>
-      dataRegistry.getLegacies().filter((l) => {
+      dataRegistry.getLegacies(compendiumRestrictions).filter((l) => {
+        if (activePackFilter !== 'all') {
+          const matchesPack =
+            l.packId === activePackFilter ||
+            l.heritages.some((h) => h.packId === activePackFilter);
+          if (!matchesPack) return false;
+        }
         if (!q) return true;
         return (
           l.name.toLowerCase().includes(q) ||
@@ -193,12 +283,12 @@ export function EncyclopediaPage() {
           l.talents.some((t) => t.name.toLowerCase().includes(q))
         );
       }),
-    [q]
+    [compendiumRestrictions, activePackFilter, q]
   );
 
   const curses = useMemo(
     () =>
-      dataRegistry.getCurses().filter((c) => {
+      dataRegistry.getCurses(compendiumRestrictions).filter((c) => {
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
@@ -207,12 +297,12 @@ export function EncyclopediaPage() {
           c.talents.some((t) => t.name.toLowerCase().includes(q))
         );
       }),
-    [q]
+    [compendiumRestrictions, q]
   );
 
   const backgrounds = useMemo(
     () =>
-      dataRegistry.getBackgrounds().filter((b) => {
+      dataRegistry.getBackgrounds(compendiumRestrictions).filter((b) => {
         if (!q) return true;
         return (
           b.name.toLowerCase().includes(q) ||
@@ -220,12 +310,12 @@ export function EncyclopediaPage() {
           b.feature.name.toLowerCase().includes(q)
         );
       }),
-    [q]
+    [compendiumRestrictions, q]
   );
 
   const classes = useMemo(
     () =>
-      dataRegistry.getClasses().filter((c) => {
+      dataRegistry.getClasses(compendiumRestrictions).filter((c) => {
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
@@ -233,12 +323,12 @@ export function EncyclopediaPage() {
           c.talents.some((t) => t.name.toLowerCase().includes(q))
         );
       }),
-    [q]
+    [compendiumRestrictions, q]
   );
 
   const paths = useMemo(
     () =>
-      dataRegistry.getPaths().filter((p) => {
+      dataRegistry.getPaths(compendiumRestrictions).filter((p) => {
         if (pathCategory !== 'all' && p.category !== pathCategory) return false;
         if (!q) return true;
         return (
@@ -247,7 +337,7 @@ export function EncyclopediaPage() {
           p.talents.some((t) => t.name.toLowerCase().includes(q))
         );
       }),
-    [q, pathCategory]
+    [compendiumRestrictions, q, pathCategory]
   );
 
   const deities = useMemo(
@@ -266,7 +356,7 @@ export function EncyclopediaPage() {
 
   const spells = useMemo(
     () =>
-      dataRegistry.getSpells().filter((s) => {
+      dataRegistry.getSpells(undefined, compendiumRestrictions).filter((s) => {
         if (spellLayer !== 'all' && s.layer !== spellLayer) return false;
         if (spellType !== 'all' && s.type !== spellType) return false;
         if (!q) return true;
@@ -276,12 +366,14 @@ export function EncyclopediaPage() {
           s.descriptors.some((d) => d.toLowerCase().includes(q))
         );
       }),
-    [q, spellLayer, spellType]
+    [compendiumRestrictions, q, spellLayer, spellType]
   );
 
   const equipment = useMemo(
     () =>
-      dataRegistry.getEquipment().filter((item) => {
+      dataRegistry.getEquipment(compendiumRestrictions).filter((item) => {
+        if (activePackFilter !== 'all' && item.packId !== activePackFilter)
+          return false;
         if (equipCategory !== 'all' && item.category !== equipCategory)
           return false;
         if (!q) return true;
@@ -291,7 +383,7 @@ export function EncyclopediaPage() {
           item.descriptors.some((d) => d.toLowerCase().includes(q))
         );
       }),
-    [q, equipCategory]
+    [compendiumRestrictions, activePackFilter, q, equipCategory]
   );
 
   const conditions = useMemo(
@@ -312,17 +404,42 @@ export function EncyclopediaPage() {
         <SkyfallSectionHeader
           eyebrow="Regras do Jogo"
           title="Enciclopédia Skyfall 1.0"
+          action={
+            import.meta.env.DEV ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setDevSimulateNormalUser(!devSimulateNormalUser)
+                }
+                className={`px-3 py-1.5 rounded-md border text-[11px] font-semibold cursor-pointer transition ${
+                  devSimulateNormalUser
+                    ? 'border-danger/60 bg-danger/10 text-danger'
+                    : 'border-accent/50 bg-accent/10 text-accent'
+                }`}
+              >
+                {devSimulateNormalUser
+                  ? 'Dev: Simulando usuário sem expansões'
+                  : 'Dev: Expansões liberadas'}
+              </button>
+            ) : undefined
+          }
         />
         <p className="font-book text-base sm:text-lg text-muted">
-          Consulta rápida de todo o Livro Básico — Legados, Maldições, Antecedentes,
-          Classes, Trilhas, Deusas, Magias, Equipamentos e Condições.
+          Consulta rápida do Livro Básico
+          {unlockedExpansions.length > 0
+            ? ` e das expansões desbloqueadas (${unlockedExpansions
+                .map((id) => getExpansionPackMeta(id)?.shortName ?? id)
+                .join(', ')})`
+            : ''}{' '}
+          — Legados, Maldições, Antecedentes, Classes, Trilhas, Deusas, Magias,
+          Equipamentos e Condições.
         </p>
       </header>
 
       {/* Tabs */}
       <div className="skyfall-card rounded-xl p-2 flex flex-wrap gap-1.5">
         {tabs.map(({ id, label, count, icon: Icon }) => {
-          const active = tab === id;
+          const active = activeTab === id;
           return (
             <button
               key={id}
@@ -414,7 +531,31 @@ export function EncyclopediaPage() {
           </div>
         )}
 
-        {tab === 'equipment' && (
+        {unlockedExpansions.length > 0 &&
+          (activeTab === 'legacies' ||
+            activeTab === 'equipment' ||
+            activeTab === 'universes') && (
+            <select
+              value={activePackFilter}
+              onChange={(e) =>
+                setPackFilter(e.target.value as ContentPackId | 'all')
+              }
+              aria-label="Filtrar por livro ou expansão"
+              className="px-3 py-2 rounded-lg border border-border bg-surface text-xs font-medium text-foreground focus:outline-none focus:border-primary dark:focus:border-accent"
+            >
+              <option value="all">Todos os Conteúdos</option>
+              <option value="core">Livro Básico (20:00)</option>
+              {EXPANSION_PACKS_META.filter((p) =>
+                unlockedExpansions.includes(p.id)
+              ).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.universeCode})
+                </option>
+              ))}
+            </select>
+          )}
+
+        {activeTab === 'equipment' && (
           <select
             value={equipCategory}
             onChange={(e) =>
@@ -428,31 +569,46 @@ export function EncyclopediaPage() {
               Object.entries(EQUIPMENT_CATEGORY_LABELS) as Array<
                 [EquipmentCategory, string]
               >
-            ).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
+            )
+              .filter(
+                ([key]) =>
+                  key !== 'item_lendario' ||
+                  unlockedExpansions.includes('sangue-macabro')
+              )
+              .map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
           </select>
         )}
       </div>
 
       {/* Tab 1: Legados (Referência Visual Principal) */}
-      {tab === 'legacies' &&
+      {activeTab === 'legacies' &&
         (legacies.length === 0 ? (
           <EmptyCompendiumState label="Legados" />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {legacies.map((legacy) => (
+            {legacies.map((legacy) => {
+              const packMeta = getExpansionPackMeta(legacy.packId);
+              return (
               <article
                 key={legacy.id}
                 className="skyfall-card rounded-xl p-5 space-y-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl font-bold text-accent">
-                      {legacy.name}
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-xl font-bold text-accent">
+                        {legacy.name}
+                      </h2>
+                      {packMeta && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent/15 border border-accent/35 text-accent">
+                          {packMeta.shortName} · {packMeta.universeCode}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-muted mt-0.5">
                       Tamanho: {legacy.size} · Deslocamento: {legacy.displacement}m
                     </p>
@@ -507,15 +663,25 @@ export function EncyclopediaPage() {
                 <div className="space-y-1.5">
                   <SkyfallSubheader title="Heranças" />
                   <div className="space-y-1.5">
-                    {legacy.heritages.map((h) => (
-                      <div
-                        key={h.id}
-                        className="text-xs rounded-md p-2.5 border border-border bg-background/40"
-                      >
-                        <strong className="text-accent">{h.name}:</strong>{' '}
-                        <span className="text-muted">{h.description}</span>
-                      </div>
-                    ))}
+                    {legacy.heritages.map((h) => {
+                      const heritagePack = h.packId
+                        ? getExpansionPackMeta(h.packId)
+                        : undefined;
+                      return (
+                        <div
+                          key={h.id}
+                          className="text-xs rounded-md p-2.5 border border-border bg-background/40"
+                        >
+                          <strong className="text-accent">{h.name}:</strong>{' '}
+                          {heritagePack && legacy.packId === 'core' && (
+                            <span className="inline-block mr-1.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-accent/15 border border-accent/35 text-accent">
+                              {heritagePack.shortName}
+                            </span>
+                          )}
+                          <span className="text-muted">{h.description}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -539,7 +705,8 @@ export function EncyclopediaPage() {
                   </div>
                 )}
               </article>
-            ))}
+              );
+            })}
           </div>
         ))}
 
@@ -1297,8 +1464,50 @@ export function EncyclopediaPage() {
       )}
 
       {/* Tab 8: Equipamentos */}
-      {tab === 'equipment' && (
-        <div className="space-y-3">
+      {activeTab === 'equipment' && (
+        <div className="space-y-4">
+          {specialMaterials.length > 0 &&
+            (equipCategory === 'all' || equipCategory === 'item_lendario') &&
+            (activePackFilter === 'all' ||
+              activePackFilter === 'sangue-macabro') && (
+              <div className="grid grid-cols-1 gap-3">
+                {specialMaterials.map((mat) => (
+                  <div
+                    key={mat.id}
+                    className="skyfall-card rounded-xl p-4 border-l-4 border-l-danger/80 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display text-base font-bold text-foreground">
+                        Material Especial · {mat.name}
+                      </h3>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-accent/15 border border-accent/35 text-accent">
+                        {getExpansionPackMeta(mat.packId)?.shortName ?? mat.packId}
+                      </span>
+                    </div>
+                    <p className="font-book text-sm text-muted leading-relaxed">
+                      {mat.summary}
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+                        <strong className="text-accent">Armas:</strong>{' '}
+                        <span className="text-foreground/90">
+                          {mat.weaponEffect}
+                        </span>
+                      </div>
+                      <div className="rounded-md bg-surface-elevated border border-border p-2.5">
+                        <strong className="text-accent">
+                          Armaduras & Escudos:
+                        </strong>{' '}
+                        <span className="text-foreground/90">
+                          {mat.armorShieldEffect}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
           {equipment.length === 0 ? (
             <EmptyCompendiumState label="Equipamentos" />
           ) : (
@@ -1333,68 +1542,99 @@ export function EncyclopediaPage() {
                     <tr className="border-b border-border text-left font-display text-[10px] uppercase tracking-wider text-primary dark:text-accent bg-surface-elevated/90">
                       <th className="py-2.5 px-4">Item</th>
                       <th className="py-2.5 px-3">Categoria</th>
-                      <th className="py-2.5 px-3">Preço</th>
+                      <th className="py-2.5 px-3">Preço / Frag.</th>
                       <th className="py-2.5 px-3">Vol.</th>
-                      <th className="py-2.5 px-3">Dano / RD / Alcance</th>
+                      <th className="py-2.5 px-3">Dano / RD / Cargas</th>
                       <th className="py-2.5 px-4">Descritores</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {equipment.map((item) => (
-                      <tr
-                        key={item.id}
-                        className="border-b border-border/50 last:border-0 even:bg-surface-elevated/30 hover:bg-primary/5 dark:hover:bg-accent/8 transition-colors"
-                      >
-                        <td className="py-2.5 px-4">
-                          <div className="font-display font-bold text-[13px] text-foreground">
-                            {item.name}
-                          </div>
-                          {item.description && (
-                            <div className="font-book text-[13.5px] text-muted leading-snug mt-0.5">
-                              {item.description}
+                    {equipment.map((item) => {
+                      const itemPack = getExpansionPackMeta(item.packId);
+                      return (
+                        <tr
+                          key={item.id}
+                          className="border-b border-border/50 last:border-0 even:bg-surface-elevated/30 hover:bg-primary/5 dark:hover:bg-accent/8 transition-colors"
+                        >
+                          <td className="py-2.5 px-4">
+                            <div className="flex items-start gap-3">
+                              {item.imageUrl && (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  className="w-12 h-12 rounded-lg object-contain bg-surface-elevated/70 border border-border p-1 shrink-0"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <div className="font-display font-bold text-[13px] text-foreground flex flex-wrap items-center gap-1.5">
+                                  <span>{item.name}</span>
+                                  {itemPack && (
+                                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-accent/15 border border-accent/35 text-accent">
+                                      {itemPack.shortName}
+                                    </span>
+                                  )}
+                                </div>
+                                {item.description && (
+                                  <div className="font-book text-[13.5px] text-muted leading-snug mt-0.5">
+                                    {item.description}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted">
-                            {EQUIPMENT_CATEGORY_LABELS[item.category]}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 font-display font-bold text-primary dark:text-accent whitespace-nowrap">
-                          T$ {item.priceTrocados}
-                        </td>
-                        <td className="py-2.5 px-3 text-muted font-medium">
-                          {item.volume}
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          {item.damage ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-primary/10 dark:bg-accent/14 border border-primary/25 dark:border-accent/30 font-semibold text-foreground">
-                              {item.damage}
-                              {item.damageType ? ` (${item.damageType})` : ''}
-                              {item.range ? ` · ${item.range}` : ''}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted">
+                              {EQUIPMENT_CATEGORY_LABELS[item.category]}
                             </span>
-                          ) : item.damageReduction !== undefined ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-surface-elevated border border-border font-display font-bold text-primary dark:text-accent">
-                              RD {item.damageReduction}
-                            </span>
-                          ) : (
-                            <span className="text-muted">—</span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <div className="flex flex-wrap gap-1">
-                            {item.descriptors.map((d) => (
-                              <span
-                                key={d}
-                                className="text-[10px] font-display uppercase tracking-wider px-1.5 py-0.5 rounded bg-background/60 border border-border text-muted"
-                              >
-                                {d}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-2.5 px-3 font-display font-bold text-primary dark:text-accent whitespace-nowrap">
+                            {item.category === 'item_lendario' &&
+                            item.arcaneFragments !== undefined ? (
+                              <span>{item.arcaneFragments} frag. arcanos</span>
+                            ) : (
+                              <span>T$ {item.priceTrocados}</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-muted font-medium">
+                            {item.volume}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <div className="flex flex-col gap-1">
+                              {item.damage ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-primary/10 dark:bg-accent/14 border border-primary/25 dark:border-accent/30 font-semibold text-foreground w-fit">
+                                  {item.damage}
+                                  {item.damageType ? ` (${item.damageType})` : ''}
+                                  {item.range ? ` · ${item.range}` : ''}
+                                </span>
+                              ) : item.damageReduction !== undefined ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-surface-elevated border border-border font-display font-bold text-primary dark:text-accent w-fit">
+                                  RD {item.damageReduction}
+                                </span>
+                              ) : !item.chargesLabel ? (
+                                <span className="text-muted">—</span>
+                              ) : null}
+                              {item.chargesLabel && (
+                                <span className="text-[10px] text-muted font-medium">
+                                  {item.chargesLabel}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="flex flex-wrap gap-1">
+                              {item.descriptors.map((d) => (
+                                <span
+                                  key={d}
+                                  className="text-[10px] font-display uppercase tracking-wider px-1.5 py-0.5 rounded bg-background/60 border border-border text-muted"
+                                >
+                                  {d}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1404,7 +1644,7 @@ export function EncyclopediaPage() {
       )}
 
       {/* Tab 9: Condições */}
-      {tab === 'conditions' &&
+      {activeTab === 'conditions' &&
         (conditions.length === 0 ? (
           <EmptyCompendiumState label="Condições" />
         ) : (
@@ -1434,6 +1674,66 @@ export function EncyclopediaPage() {
                 </p>
               </article>
             ))}
+          </div>
+        ))}
+
+      {/* Tab 10: Universos Alternativos (apenas quando há expansão desbloqueada) */}
+      {activeTab === 'universes' &&
+        (universes.length === 0 ? (
+          <EmptyCompendiumState label="Universos" />
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {universes.map((univ) => {
+                const packMeta = getExpansionPackMeta(univ.packId);
+                return (
+                  <article
+                    key={univ.id}
+                    className="skyfall-card rounded-xl p-5 space-y-4 flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-display text-xl font-bold text-accent">
+                              {univ.name}
+                            </h2>
+                            <span className="text-xs font-display font-bold px-2 py-0.5 rounded bg-primary/15 border border-primary/40 text-primary dark:text-accent">
+                              {univ.code}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted mt-1 italic">
+                            {univ.tagline}
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-elevated border border-border text-muted shrink-0">
+                          {packMeta ? 'Expansão' : 'Canônico'}
+                        </span>
+                      </div>
+
+                      <DiamondDivider className="opacity-45" />
+
+                      <div className="space-y-2.5 font-book text-[15px] text-foreground/90 leading-relaxed">
+                        {univ.paragraphs.map((paragraph, idx) => (
+                          <p key={idx}>{paragraph}</p>
+                        ))}
+                      </div>
+                    </div>
+
+                    {univ.highlights.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-border/60">
+                        <SkyfallSubheader title="Conteúdo deste Universo" />
+                        <ul className="space-y-1 text-xs text-foreground/90 list-disc pl-4">
+                          {univ.highlights.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
           </div>
         ))}
     </div>

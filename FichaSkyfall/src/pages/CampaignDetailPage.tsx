@@ -3,17 +3,20 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
+  Compass,
   Copy,
   Crown,
   FilePlus2,
   Link2,
   Loader2,
+  Lock,
   Map as MapIcon,
   Maximize2,
   Radio,
   RefreshCw,
   Save,
   Shield,
+  Sparkles,
   Trash2,
   UserMinus,
   Users,
@@ -22,10 +25,24 @@ import type {
   CampaignRestrictions,
   CampaignScenarioId,
   ClassId,
+  ContentPackId,
+  ExpansionPackId,
+  OfficialScenarioId,
   SkyfallSheet,
 } from '@/types';
+import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 import { dataRegistry } from '@/data/registry';
-import { CAMPAIGN_SCENARIOS, getScenarioMeta } from '@/data/maps';
+import {
+  EXPANSION_PACKS_META,
+  getExpansionPackMeta,
+  getRequiredPackForScenario,
+  getScenarioDefaultPacks,
+} from '@/data/expansions';
+import {
+  CAMPAIGN_SCENARIOS,
+  OFFICIAL_CAMPAIGN_SCENARIOS,
+  getScenarioMeta,
+} from '@/data/maps';
 import {
   deleteCampaign,
   fetchCloudSheetById,
@@ -39,6 +56,10 @@ import {
 import { Roll20Modal } from '@/components/sheet/Roll20Modal';
 import { InteractiveAtlasView } from '@/components/map';
 import { useAuthStore } from '@/store/useAuthStore';
+import {
+  resolveUnlockedExpansionPacks,
+  useEntitlementsStore,
+} from '@/store/useEntitlementsStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
 
 type DetailTab = 'sheets' | 'map' | 'restrictions' | 'members';
@@ -47,6 +68,14 @@ export function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const ownedPacks = useEntitlementsStore((s) => s.ownedPacks);
+  const devSimulateNormalUser = useEntitlementsStore(
+    (s) => s.devSimulateNormalUser
+  );
+  const unlockedExpansions = resolveUnlockedExpansionPacks({
+    ownedPacks,
+    devSimulateNormalUser,
+  });
   const { listSheets, saveSheet } = useSheetsStore();
 
   const [detail, setDetail] = useState<CampaignDetailData | null>(null);
@@ -146,10 +175,19 @@ export function CampaignDetailPage() {
     (s) => s.campaignId !== campaign.id
   );
 
-  const allLegacies = dataRegistry.getLegacies();
-  const allCurses = dataRegistry.getCurses();
+  const allLegacies = dataRegistry.getLegacies({
+    ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+    enabledPacks: restrictionsDraft.enabledPacks,
+  });
+  const allCurses = dataRegistry.getCurses({
+    ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+    enabledPacks: restrictionsDraft.enabledPacks,
+  });
   const allClasses = dataRegistry.getClasses();
-  const allPaths = dataRegistry.getPaths();
+  const allPaths = dataRegistry.getPaths({
+    ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+    enabledPacks: restrictionsDraft.enabledPacks,
+  });
 
   const toggleInList = <T extends string>(list: T[], value: T): T[] =>
     list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
@@ -250,6 +288,9 @@ export function CampaignDetailPage() {
                 {members.length} membro(s) · {sheets.length} ficha(s) vinculada(s) · Cenário:{' '}
                 <strong className="text-foreground">
                   {getScenarioMeta(campaign.restrictions.worldScenario).name}
+                  {campaign.restrictions.worldScenario === 'proprio' &&
+                    campaign.restrictions.useOfficialMaps === false &&
+                    ' (Mapa próprio)'}
                 </strong>
               </p>
             </div>
@@ -460,12 +501,24 @@ export function CampaignDetailPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-xs">
             <div className="text-muted">
               {isMaster ? (
-                <>
-                  <strong className="text-foreground">Modo Mestre:</strong> edite
-                  marcadores, regiões (arrastando vértices), rotas, anexe sub-mapas
-                  ou substitua mapas exclusivamente para esta campanha — herdando
-                  sempre a versão mais recente do Atlas oficial.
-                </>
+                campaign.restrictions.worldScenario === 'proprio' &&
+                campaign.restrictions.useOfficialMaps === false ? (
+                  <>
+                    <strong className="text-foreground">
+                      Modo Mestre (Mapa Próprio):
+                    </strong>{' '}
+                    configure o mapa principal do seu cenário, anexe sub-mapas e
+                    edite marcadores, regiões e rotas exclusivamente para esta
+                    campanha.
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-foreground">Modo Mestre:</strong> edite
+                    marcadores, regiões (arrastando vértices), rotas, anexe sub-mapas
+                    ou substitua mapas exclusivamente para esta campanha — herdando
+                    sempre a versão mais recente do Atlas oficial.
+                  </>
+                )
               ) : (
                 <>
                   <strong className="text-foreground">Modo Jogador:</strong> explore o
@@ -489,6 +542,10 @@ export function CampaignDetailPage() {
             myRole={myRole}
             currentUserId={user?.id ?? null}
             worldScenario={campaign.restrictions.worldScenario ?? 'padrao'}
+            useOfficialMaps={campaign.restrictions.useOfficialMaps ?? true}
+            officialMapScenario={
+              campaign.restrictions.officialMapScenario ?? 'padrao'
+            }
             heightClassName="h-[72vh] min-h-[540px]"
           />
         </div>
@@ -563,48 +620,218 @@ export function CampaignDetailPage() {
           </div>
 
           {/* Cenário / Mapa Geral do Continente */}
-          <div className="space-y-2">
+          <div className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Cenário de Skyfall (Mapa Geral do Continente)
+              Cenário da Campanha
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {CAMPAIGN_SCENARIOS.map((sc) => {
                 const selected =
                   (restrictionsDraft.worldScenario ?? 'padrao') === sc.id;
+                const reqPack = getRequiredPackForScenario(sc.id);
+                const locked = Boolean(
+                  reqPack && !unlockedExpansions.includes(reqPack) && !selected
+                );
                 return (
                   <button
                     key={sc.id}
                     type="button"
-                    disabled={!isMaster}
+                    disabled={!isMaster || locked}
                     onClick={() =>
                       setRestrictionsDraft({
                         ...restrictionsDraft,
                         worldScenario: sc.id as CampaignScenarioId,
+                        useOfficialMaps:
+                          sc.id === 'proprio'
+                            ? restrictionsDraft.useOfficialMaps ?? true
+                            : true,
+                        officialMapScenario:
+                          sc.id === 'proprio'
+                            ? restrictionsDraft.officialMapScenario ?? 'padrao'
+                            : undefined,
+                        enabledPacks:
+                          sc.id === 'proprio'
+                            ? restrictionsDraft.enabledPacks
+                            : getScenarioDefaultPacks(sc.id),
                       })
                     }
                     className={`text-left rounded-lg border p-2.5 flex items-center gap-2.5 transition ${
                       selected
                         ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
                         : 'border-border bg-surface-elevated/60'
-                    } ${isMaster ? 'cursor-pointer hover:border-primary/60' : 'opacity-80'}`}
+                    } ${isMaster && !locked ? 'cursor-pointer hover:border-primary/60' : 'opacity-70'}`}
                   >
-                    <img
-                      src={sc.previewImageUrl}
-                      alt={sc.mapName}
-                      className="w-14 h-10 rounded object-cover border border-border shrink-0"
-                    />
+                    {sc.isCustom ? (
+                      <div className="w-14 h-10 rounded border border-primary/40 bg-primary/15 flex items-center justify-center text-primary dark:text-accent shrink-0">
+                        <Compass className="w-5 h-5" />
+                      </div>
+                    ) : (
+                      <img
+                        src={sc.previewImageUrl}
+                        alt={sc.mapName}
+                        className="w-14 h-10 rounded object-cover border border-border shrink-0"
+                      />
+                    )}
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-foreground truncate">
-                        {sc.name}
+                      <div className="text-xs font-bold text-foreground truncate flex items-center gap-1.5">
+                        <span>{sc.name}</span>
+                        {locked && (
+                          <Lock className="w-3 h-3 text-muted shrink-0" />
+                        )}
                       </div>
                       <div className="text-[10px] text-muted truncate">
-                        {sc.mapName}
+                        {locked ? 'Expansão bloqueada' : sc.mapName}
                       </div>
                     </div>
                   </button>
                 );
               })}
             </div>
+
+            {restrictionsDraft.worldScenario === 'proprio' &&
+              (unlockedExpansions.length > 0 ||
+                restrictionsDraft.enabledPacks.some((p) => p !== 'core')) && (
+                <div className="rounded-lg border border-border bg-surface-elevated/50 p-3.5 space-y-2.5">
+                  <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-accent" />
+                    Expansões Habilitadas na Mesa
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {EXPANSION_PACKS_META.filter(
+                      (pack) =>
+                        unlockedExpansions.includes(pack.id) ||
+                        restrictionsDraft.enabledPacks.includes(pack.id)
+                    ).map((pack) => {
+                      const active = restrictionsDraft.enabledPacks.includes(
+                        pack.id
+                      );
+                      const canToggle =
+                        isMaster &&
+                        (unlockedExpansions.includes(pack.id) || active);
+                      return (
+                        <label
+                          key={pack.id}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs transition ${
+                            active
+                              ? 'border-primary bg-primary/15 text-foreground font-semibold'
+                              : 'border-border bg-surface text-muted'
+                          } ${canToggle ? 'cursor-pointer' : 'opacity-70'}`}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={!canToggle}
+                            checked={active}
+                            onChange={(e) => {
+                              const nextPacks: ContentPackId[] = e.target.checked
+                                ? Array.from(
+                                    new Set([
+                                      ...restrictionsDraft.enabledPacks,
+                                      pack.id as ExpansionPackId,
+                                    ])
+                                  )
+                                : restrictionsDraft.enabledPacks.filter(
+                                    (p) => p !== pack.id
+                                  );
+                              setRestrictionsDraft({
+                                ...restrictionsDraft,
+                                enabledPacks:
+                                  nextPacks.length > 0 ? nextPacks : ['core'],
+                              });
+                            }}
+                            className="accent-accent"
+                          />
+                          <span>
+                            {pack.name} ({pack.universeCode})
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            {restrictionsDraft.worldScenario === 'proprio' && (
+              <div className="rounded-lg border border-border bg-surface-elevated/50 p-3.5 space-y-3">
+                <div className="text-xs font-semibold text-foreground">
+                  Configuração de Mapa do Cenário Próprio
+                </div>
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="detail-custom-map-mode"
+                      disabled={!isMaster}
+                      checked={restrictionsDraft.useOfficialMaps !== false}
+                      onChange={() =>
+                        setRestrictionsDraft({
+                          ...restrictionsDraft,
+                          useOfficialMaps: true,
+                          officialMapScenario:
+                            restrictionsDraft.officialMapScenario ?? 'padrao',
+                        })
+                      }
+                      className="accent-accent"
+                    />
+                    <span className="text-foreground">
+                      Usar mapa padrão de Skyfall
+                    </span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="detail-custom-map-mode"
+                      disabled={!isMaster}
+                      checked={restrictionsDraft.useOfficialMaps === false}
+                      onChange={() =>
+                        setRestrictionsDraft({
+                          ...restrictionsDraft,
+                          useOfficialMaps: false,
+                        })
+                      }
+                      className="accent-accent"
+                    />
+                    <span className="text-foreground">
+                      Usar apenas mapas próprios (sem mapas padrão)
+                    </span>
+                  </label>
+                </div>
+
+                {restrictionsDraft.useOfficialMaps !== false && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-muted block">
+                      Mapa padrão base:
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {OFFICIAL_CAMPAIGN_SCENARIOS.map((sc) => {
+                        const active =
+                          (restrictionsDraft.officialMapScenario ?? 'padrao') ===
+                          sc.id;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            disabled={!isMaster}
+                            onClick={() =>
+                              setRestrictionsDraft({
+                                ...restrictionsDraft,
+                                officialMapScenario: sc.id as OfficialScenarioId,
+                              })
+                            }
+                            className={`px-2.5 py-1.5 rounded-md border text-xs font-medium transition ${
+                              active
+                                ? 'border-primary bg-primary/15 text-foreground'
+                                : 'border-border bg-surface text-muted'
+                            } ${isMaster ? 'cursor-pointer hover:border-primary/60' : 'opacity-80'}`}
+                          >
+                            {sc.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Bloqueio de Legados */}
@@ -636,6 +863,11 @@ export function CampaignDetailPage() {
                     } ${isMaster ? 'cursor-pointer hover:border-accent' : 'opacity-80'}`}
                   >
                     {leg.name}
+                    {getExpansionPackMeta(leg.packId) && (
+                      <span className="ml-1.5 text-[9px] text-accent">
+                        ({getExpansionPackMeta(leg.packId)!.universeCode})
+                      </span>
+                    )}
                   </button>
                 );
               })}

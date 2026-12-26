@@ -2,7 +2,8 @@ import type { AttributeKey, SpellcastingAttributeKey } from './attributes';
 import type { SkillId } from './skills';
 import type { SheetAction, SheetBonus, Requirement } from './sheet';
 
-export type ContentPackId = 'core' | 'sangue-macabro' | 'codinome-ampulheta';
+export type ExpansionPackId = 'sangue-macabro' | 'codinome-ampulheta';
+export type ContentPackId = 'core' | ExpansionPackId;
 
 export type CreatureSize =
   | 'Minúsculo'
@@ -92,11 +93,23 @@ export interface HeritageDefinition {
   packId?: ContentPackId;
 }
 
+export type ReferenceArtContext = 'wizard' | 'encyclopedia';
+
 export interface ReferenceArt {
   src: string;
   alt: string;
   caption?: string;
   heritageId?: string;
+  curseId?: string;
+  legacyId?: string;
+  classId?: ClassId;
+  pathId?: string;
+  backgroundId?: string;
+  talentId?: string;
+  contexts?: readonly ReferenceArtContext[];
+  wizardOrder?: number;
+  encyclopediaOrder?: number;
+  onlyWhenMatched?: boolean;
   objectPosition?: string;
 }
 
@@ -279,7 +292,8 @@ export type EquipmentCategory =
   | 'vestimenta'
   | 'item_geral'
   | 'consumivel'
-  | 'magitec';
+  | 'magitec'
+  | 'item_lendario';
 
 export type ClothingSlot = 'cabeca' | 'torso' | 'maos' | 'pes' | 'joia';
 
@@ -301,10 +315,31 @@ export interface EquipmentItemDefinition {
   damageReduction?: number;
   // Vestimentas
   clothingSlot?: ClothingSlot;
-  // Sigilos / Fragmentos
+  // Sigilos / Fragmentos / Cargas
   arcaneFragments?: number;
+  chargesLabel?: string;
+  imageUrl?: string;
   description?: string;
   sheetBonuses?: SheetBonus[];
+}
+
+export interface SpecialMaterialDefinition {
+  id: string;
+  name: string;
+  packId: ContentPackId;
+  summary: string;
+  weaponEffect: string;
+  armorShieldEffect: string;
+}
+
+export interface UniverseLoreDefinition {
+  id: string;
+  code: string; // Ex: '20:00', '37:34', '12:34'
+  name: string;
+  packId: ContentPackId;
+  tagline: string;
+  paragraphs: string[];
+  highlights: string[];
 }
 
 export interface ConditionDefinition {

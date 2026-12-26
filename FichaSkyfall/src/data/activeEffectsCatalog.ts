@@ -472,6 +472,220 @@ const CATALOG_EFFECTS_BY_ID: Record<
     instantOnly: true,
     bonuses: [],
   },
+  // === EXPANSÃO: SINFONIA DO SANGUE MACABRO (37:34) ===
+  'herculen-propulsao-alada': {
+    sourceKind: 'ability',
+    name: 'Propulsão Alada',
+    description:
+      'Recebe velocidade de voo igual ao seu deslocamento até o final do turno. Deve terminar o turno (ou interromper movimento para ação/ação bônus) no chão, ou fica Caído.',
+    duration: 'Até o final do turno',
+    epCost: 1,
+    bonuses: [],
+    specialMovements: [{ kind: 'voo', matchTerrestrial: true }],
+  },
+  'herculen-resistir-ate-o-fim': {
+    sourceKind: 'ability',
+    name: 'Resistir até o Fim',
+    description:
+      'Reação (1×/Arco de Aventura): ao ser reduzido a 0 PV ou menos, jogue 1d20; se o resultado for ≤ sua redução (RD), fica com 1 PV em vez disso.',
+    duration: 'Instantânea',
+    epCost: 2,
+    instantOnly: true,
+    bonuses: [],
+  },
+  'herculen-metal-inquebravel': {
+    sourceKind: 'talent',
+    name: 'Resistir até o Fim',
+    description:
+      'Reação (1×/Arco de Aventura): ao ser reduzido a 0 PV ou menos, jogue 1d20; se o resultado for ≤ sua redução (RD), fica com 1 PV em vez disso.',
+    duration: 'Instantânea',
+    epCost: 2,
+    instantOnly: true,
+    bonuses: [],
+  },
+  'petalin-metamorfose-seiva': {
+    sourceKind: 'ability',
+    name: 'Metamorfose de Seiva',
+    description:
+      'Transforma seiva vital (Dados de Vida × 10 em T$ temporários) em armas, armaduras e/ou escudos sem volume até o final da cena (1×/cena).',
+    duration: 'Uma cena',
+    epCost: 0,
+    bonuses: [],
+    enhancements: [
+      {
+        id: 'petalin-seiva-proficiente',
+        label: '+2 PE [ADICIONA]: Proficiência nos equipamentos criados',
+        nameSuffix: 'Proficiente',
+        extraEpCost: 2,
+        extraBadges: ['Proficiente nos itens de seiva'],
+      },
+      {
+        id: 'petalin-seiva-vinhas',
+        label: '+2 PE [ADICIONA] (Gemni): Criar 1 equipamento com material especial',
+        nameSuffix: 'Em Vinhas',
+        extraEpCost: 2,
+        extraBadges: ['Material Especial (Gemni)'],
+        unlockRule: { requiredHeritageId: 'petalin-gemni' },
+      },
+      {
+        id: 'petalin-seiva-frutos',
+        label: '+2 PE [ADICIONA] (Angio): Criar poções em forma de frutos mágicos',
+        nameSuffix: 'Em Frutos',
+        extraEpCost: 2,
+        extraBadges: ['Frutos Mágicos / Poções (Angio)'],
+        unlockRule: { requiredHeritageId: 'petalin-angio' },
+      },
+      {
+        id: 'petalin-seiva-cravo',
+        label: '+2 PE [ADICIONA] (O Cravo que Briga): Armas criadas causam +1d4 de dano',
+        nameSuffix: 'Espinhos (+1d4)',
+        extraEpCost: 2,
+        bonusDamageDice: [{ formula: '1d4', label: '+1d4 (O Cravo que Briga)' }],
+        unlockRule: { requiredTalentId: 'petalin-cravo-que-briga' },
+      },
+    ],
+  },
+  // === EXPANSÃO: CODINOME AMPULHETA (12:34) ===
+  'elfe-crepusculo-sorte': {
+    sourceKind: 'ability',
+    name: 'Elfo do Crepúsculo',
+    description:
+      'Gasta 1 PE (a até 9 m do aliado escolhido no descanso) para substituir o resultado de 1d20 por um dos resultados anotados.',
+    duration: 'Instantânea',
+    epCost: 1,
+    instantOnly: true,
+    bonuses: [],
+  },
+  'jotun-transformar-em-bloco': {
+    sourceKind: 'ability',
+    name: 'Transformar em Bloco',
+    description:
+      'Reação (1×/cena): transforma-se em bloco de gelo até o começo do próximo turno. Fica Marcada e recebe vulnerabilidade a dano ÍGNEO.',
+    duration: 'Começo do próximo turno',
+    epCost: 2,
+    bonuses: [
+      {
+        target: { type: 'DamageVulnerability', damageType: 'Ígneo' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+    ],
+    grantedConditionIds: ['marcado'],
+  },
+  'jotun-bloco-de-gelo': {
+    sourceKind: 'talent',
+    name: 'Transformar em Bloco',
+    description:
+      'Reação (1×/cena): transforma-se em bloco de gelo até o começo do próximo turno. Fica Marcada e recebe vulnerabilidade a dano ÍGNEO.',
+    duration: 'Começo do próximo turno',
+    epCost: 2,
+    bonuses: [
+      {
+        target: { type: 'DamageVulnerability', damageType: 'Ígneo' },
+        modifier: { type: 'Fixed', value: 1 },
+      },
+    ],
+    grantedConditionIds: ['marcado'],
+  },
+  'naga-mudar-forma': {
+    sourceKind: 'ability',
+    name: 'Mudar a Forma da Serpente',
+    description:
+      'Alterna entre Forma Lua (bípede: +1,5 m deslocamento e +2 Proteção de DES) e Forma Pó (serpente: escalada e +2 Proteção de FOR).',
+    duration: 'Uma cena (até alternar)',
+    epCost: 0,
+    bonuses: [],
+    enhancements: [
+      {
+        id: 'naga-forma-lua',
+        label: 'Forma Lua (Bípede): +1,5 m deslocamento e +2 Proteção de DES',
+        nameSuffix: 'Forma Lua',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          { target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 1.5 } },
+          {
+            target: { type: 'Protection', attribute: 'DES' },
+            modifier: { type: 'Fixed', value: 2 },
+          },
+        ],
+      },
+      {
+        id: 'naga-forma-po',
+        label: 'Forma Pó (Serpente): Escalada e +2 Proteção de FOR',
+        nameSuffix: 'Forma Pó',
+        extraEpCost: 0,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'Protection', attribute: 'FOR' },
+            modifier: { type: 'Fixed', value: 2 },
+          },
+        ],
+        specialMovements: [{ kind: 'escalada', matchTerrestrial: true }],
+      },
+      {
+        id: 'naga-forma-po-rd',
+        label: '+1 PE [ADICIONA] (Filho do Pó): Forma Pó +2 RD até o próximo turno',
+        nameSuffix: 'Forma Pó (+2 RD)',
+        extraEpCost: 1,
+        replaceBonuses: true,
+        bonuses: [
+          {
+            target: { type: 'Protection', attribute: 'FOR' },
+            modifier: { type: 'Fixed', value: 2 },
+          },
+          { target: { type: 'DamageReduction' }, modifier: { type: 'Fixed', value: 2 } },
+        ],
+        specialMovements: [{ kind: 'escalada', matchTerrestrial: true }],
+        unlockRule: { requiredHeritageId: 'naga-rastejadora' },
+      },
+      {
+        id: 'naga-forma-lua-passo',
+        label: '+1 PE [ADICIONA] (Filho da Lua): Forma Lua + move 3 m sem AdO',
+        nameSuffix: 'Forma Lua (+3 m)',
+        extraEpCost: 1,
+        replaceBonuses: true,
+        bonuses: [
+          { target: { type: 'Displacement' }, modifier: { type: 'Fixed', value: 1.5 } },
+          {
+            target: { type: 'Protection', attribute: 'DES' },
+            modifier: { type: 'Fixed', value: 2 },
+          },
+        ],
+        extraBadges: ['Move 3 m sem AdO'],
+        unlockRule: { requiredHeritageId: 'naga-altiva' },
+      },
+    ],
+  },
+  'querub-canto-angelical': {
+    sourceKind: 'ability',
+    name: 'Canto Angelical',
+    description:
+      'Ataque mágico à distância (9 m, mágico vs CON): no acerto causa 1d10 de dano TROVEJANTE e recupera 1 PE (1×/turno).',
+    duration: 'Instantânea',
+    epCost: 2,
+    instantOnly: true,
+    bonuses: [],
+    enhancements: [
+      {
+        id: 'querub-marca-vinganca',
+        label: '+1 PE [ADICIONA] (Dominari): Alvo fica Marcado ou aumenta em +1',
+        nameSuffix: 'Marca da Vingança',
+        extraEpCost: 1,
+        instantOnly: true,
+        unlockRule: { requiredHeritageId: 'querub-dominari' },
+      },
+    ],
+  },
+  'querub-manifestar-asas': {
+    sourceKind: 'ability',
+    name: 'Manifestar Asas da Virtude',
+    description: 'Recebe velocidade de voo até o final do turno.',
+    duration: 'Final do turno',
+    epCost: 1,
+    bonuses: [],
+    specialMovements: [{ kind: 'voo', matchTerrestrial: true }],
+  },
   'elfe-parente': {
     sourceKind: 'talent',
     name: 'Eu Tenho ume Parente',

@@ -15,6 +15,7 @@ import {
   OFFICIAL_REGIONS,
   OFFICIAL_ROUTES,
   OPATH_CAPITAL_TRANSIT_IDS,
+  type ScenarioMapResolutionOptions,
 } from './opathAtlas';
 import { TRACED_OFFICIAL_ROUTES } from './tracedRoutes';
 import {
@@ -708,16 +709,28 @@ export interface ResolvedAtlasData {
 /**
  * Mescla o Atlas oficial estático com a camada de campanha (mapas anexados,
  * substituições de mapas oficiais e marcadores de Mestre/Jogadores),
- * respeitando o cenário escolhido (padrão, Codinome Ampulheta ou Sinfonia do Sangue Macabro).
+ * respeitando o cenário escolhido (padrão, Codinome Ampulheta, Sinfonia do Sangue Macabro
+ * ou Cenário Próprio com ou sem mapas oficiais).
  */
 export function resolveAtlasData(
   campaignBundle: CampaignMapBundle | null,
   isMaster: boolean,
-  scenario: CampaignScenarioId = 'padrao'
+  scenario: CampaignScenarioId = 'padrao',
+  options?: ScenarioMapResolutionOptions
 ): ResolvedAtlasData {
-  const scenarioMaps = OFFICIAL_MAPS.filter(
-    (m) => !m.scenarioId || m.scenarioId === scenario
-  );
+  const effectiveOfficialScenario =
+    scenario === 'proprio'
+      ? options?.useOfficialMaps === false
+        ? null
+        : options?.officialMapScenario ?? 'padrao'
+      : scenario;
+
+  const scenarioMaps =
+    effectiveOfficialScenario === null
+      ? []
+      : OFFICIAL_MAPS.filter(
+          (m) => !m.scenarioId || m.scenarioId === effectiveOfficialScenario
+        );
   const allowedOfficialMapIds = new Set(scenarioMaps.map((m) => m.id));
 
   const resolvedRoutes: MapRouteEdge[] = [];

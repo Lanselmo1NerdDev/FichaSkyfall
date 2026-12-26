@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ImagePlus, Loader2, Map as MapIcon } from 'lucide-react';
 import type {
   CampaignMapBundle,
   CampaignScenarioId,
@@ -7,6 +7,7 @@ import type {
   MapMarker,
   MapRegionOverlay,
   MapRouteEdge,
+  OfficialScenarioId,
   TravelSpeedOption,
 } from '@/types';
 import {
@@ -64,6 +65,8 @@ interface InteractiveAtlasViewProps {
   myRole?: 'master' | 'player';
   currentUserId?: string | null;
   worldScenario?: CampaignScenarioId;
+  useOfficialMaps?: boolean;
+  officialMapScenario?: OfficialScenarioId;
   initialMapId?: string;
   /** Altura CSS do container do mapa */
   heightClassName?: string;
@@ -75,6 +78,8 @@ export function InteractiveAtlasView({
   myRole = 'player',
   currentUserId = null,
   worldScenario = 'padrao',
+  useOfficialMaps = true,
+  officialMapScenario = 'padrao',
   initialMapId,
   heightClassName = 'h-[calc(100vh-4.25rem)]',
 }: InteractiveAtlasViewProps) {
@@ -82,7 +87,12 @@ export function InteractiveAtlasView({
   const isDevAtlasStudio = import.meta.env.DEV && mode === 'atlas';
   const isCampaignMasterStudio =
     mode === 'campaign' && isMaster && Boolean(campaignId);
-  const defaultRootMapId = initialMapId ?? getScenarioRootMapId(worldScenario);
+  const defaultRootMapId =
+    initialMapId ??
+    getScenarioRootMapId(worldScenario, {
+      useOfficialMaps,
+      officialMapScenario,
+    });
 
   const [campaignBundle, setCampaignBundle] =
     useState<CampaignMapBundle | null>(null);
@@ -92,10 +102,12 @@ export function InteractiveAtlasView({
   const [statusError, setStatusError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [breadcrumbIds, setBreadcrumbIds] = useState<string[]>([defaultRootMapId]);
+  const [breadcrumbIds, setBreadcrumbIds] = useState<string[]>(
+    defaultRootMapId ? [defaultRootMapId] : []
+  );
 
   useEffect(() => {
-    setBreadcrumbIds([defaultRootMapId]);
+    setBreadcrumbIds(defaultRootMapId ? [defaultRootMapId] : []);
   }, [defaultRootMapId]);
   const [layers, setLayers] = useState<MapLayerVisibility>(DEFAULT_LAYERS);
   const [activeTool, setActiveTool] = useState<ActiveMapTool>('none');
@@ -204,11 +216,20 @@ export function InteractiveAtlasView({
       resolveAtlasData(
         mode === 'campaign' ? campaignBundle : null,
         isMaster,
-        worldScenario
+        worldScenario,
+        { useOfficialMaps, officialMapScenario }
       ),
-    [mode, campaignBundle, isMaster, worldScenario]
+    [
+      mode,
+      campaignBundle,
+      isMaster,
+      worldScenario,
+      useOfficialMaps,
+      officialMapScenario,
+    ]
   );
 
+  const hasAnyMap = atlas.maps.length > 0;
   const activeMapId = breadcrumbIds[breadcrumbIds.length - 1] ?? defaultRootMapId;
   const activeMap = useMemo(
     () =>
@@ -217,6 +238,16 @@ export function InteractiveAtlasView({
       OFFICIAL_MAPS[0]!,
     [atlas.maps, activeMapId]
   );
+
+  useEffect(() => {
+    if (!hasAnyMap) return;
+    if (!activeMapId || !atlas.maps.some((m) => m.id === activeMapId)) {
+      const firstRoot = atlas.maps.find((m) => m.isRootAtlas) ?? atlas.maps[0];
+      if (firstRoot) {
+        setBreadcrumbIds([firstRoot.id]);
+      }
+    }
+  }, [hasAnyMap, activeMapId, atlas.maps]);
 
   const breadcrumbMaps = useMemo(
     () =>
@@ -1489,168 +1520,214 @@ export function InteractiveAtlasView({
     <div
       className={`relative w-full ${heightClassName} overflow-hidden rounded-xl border border-border bg-[#0e1522] shadow-lg`}
     >
-      <InteractiveMapCanvas
-        map={activeMap}
-        markers={activeMapMarkers}
-        regions={activeMapRegions}
-        routes={activeMapRoutes}
-        layers={layers}
-        selectedMarkerId={selectedMarkerId}
-        selectedRegionId={selectedRegionId}
-        activeTool={activeTool}
-        rulerPoints={rulerPoints}
-        rulerKmPerHour={
-          travelSpeed.kmPerHour * (difficultTerrain ? 0.5 : 1)
-        }
-        draftRoutePoints={draftRoutePoints}
-        draftMarkerCoord={
-          activeTool === 'draw-route' &&
-          devStudioTab === 'markers' &&
-          devMarkerDraft
-            ? {
-                x: devMarkerDraft.x,
-                y: devMarkerDraft.y,
-                color: devMarkerDraft.color || undefined,
-              }
-            : null
-        }
-        draftRegionPoints={
-          activeTool === 'draw-route' &&
-          devStudioTab === 'regions' &&
-          devRegionDraft
-            ? devRegionDraft.points
-            : undefined
-        }
-        draftRegionColor={devRegionDraft?.color}
-        onMoveDraftRegionVertex={handleMoveDraftRegionVertex}
-        onDeleteDraftRegionVertex={handleDeleteDraftRegionVertex}
-        onInsertDraftRegionVertex={handleInsertDraftRegionVertex}
-        computedRoute={computedRoute}
-        alternativeRoutes={routeAlternatives}
-        selectedRouteIndex={selectedRouteIndex}
-        onSelectAlternativeRoute={setSelectedRouteIndex}
-        routeOrigin={routeOrigin}
-        routeDestination={routeDestination}
-        focusRequest={focusRequest}
-        onSelectMarker={handleSelectMarker}
-        onSelectRegion={handleSelectRegion}
-        onMapClick={handleMapClick}
-      />
+      {!hasAnyMap ? (
+        <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center bg-surface/95">
+          {loadingCampaign ? (
+            <div className="flex items-center gap-2 text-sm text-muted">
+              <Loader2 className="w-4 h-4 animate-spin text-primary dark:text-accent" />
+              Carregando mapas da campanha...
+            </div>
+          ) : (
+            <div className="max-w-md space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/40 mx-auto flex items-center justify-center text-primary dark:text-accent">
+                <MapIcon className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="font-display text-lg font-bold text-foreground">
+                  {isMaster
+                    ? 'Configure o mapa do seu Cenário Próprio'
+                    : 'Nenhum mapa configurado ainda'}
+                </h3>
+                <p className="text-xs text-muted leading-relaxed">
+                  {isMaster
+                    ? 'Esta campanha utiliza mapas próprios no lugar dos mapas padrão de Opath. Envie a imagem do seu continente, região ou cidade para começar a adicionar marcadores, regiões e rotas.'
+                    : 'O Mestre optou por usar um mapa próprio neste cenário e ainda não enviou o mapa principal da campanha.'}
+                </p>
+              </div>
+              {isMaster && campaignId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMapManagerState({
+                      initialTab: 'attach',
+                      parentMarker: null,
+                    })
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold shadow cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  Configurar Mapa Principal
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <InteractiveMapCanvas
+            map={activeMap}
+            markers={activeMapMarkers}
+            regions={activeMapRegions}
+            routes={activeMapRoutes}
+            layers={layers}
+            selectedMarkerId={selectedMarkerId}
+            selectedRegionId={selectedRegionId}
+            activeTool={activeTool}
+            rulerPoints={rulerPoints}
+            rulerKmPerHour={
+              travelSpeed.kmPerHour * (difficultTerrain ? 0.5 : 1)
+            }
+            draftRoutePoints={draftRoutePoints}
+            draftMarkerCoord={
+              activeTool === 'draw-route' &&
+              devStudioTab === 'markers' &&
+              devMarkerDraft
+                ? {
+                    x: devMarkerDraft.x,
+                    y: devMarkerDraft.y,
+                    color: devMarkerDraft.color || undefined,
+                  }
+                : null
+            }
+            draftRegionPoints={
+              activeTool === 'draw-route' &&
+              devStudioTab === 'regions' &&
+              devRegionDraft
+                ? devRegionDraft.points
+                : undefined
+            }
+            draftRegionColor={devRegionDraft?.color}
+            onMoveDraftRegionVertex={handleMoveDraftRegionVertex}
+            onDeleteDraftRegionVertex={handleDeleteDraftRegionVertex}
+            onInsertDraftRegionVertex={handleInsertDraftRegionVertex}
+            computedRoute={computedRoute}
+            alternativeRoutes={routeAlternatives}
+            selectedRouteIndex={selectedRouteIndex}
+            onSelectAlternativeRoute={setSelectedRouteIndex}
+            routeOrigin={routeOrigin}
+            routeDestination={routeDestination}
+            focusRequest={focusRequest}
+            onSelectMarker={handleSelectMarker}
+            onSelectRegion={handleSelectRegion}
+            onMapClick={handleMapClick}
+          />
 
-      <MapOverlays
-        mode={mode}
-        isMaster={isMaster}
-        currentUserId={currentUserId}
-        activeMap={activeMap}
-        allMaps={atlas.maps}
-        breadcrumbMaps={breadcrumbMaps}
-        activeMapMarkers={activeMapMarkers}
-        activeMapRegions={activeMapRegions}
-        layers={layers}
-        onToggleLayer={handleToggleLayer}
-        activeTool={activeTool}
-        onChangeTool={handleChangeTool}
-        selectedMarker={selectedMarker}
-        selectedRegion={selectedRegion}
-        onClearSelection={() => {
-          setSelectedMarkerId(null);
-          setSelectedRegionId(null);
-        }}
-        onSelectMarkerFromList={handleSelectMarkerFromList}
-        onSelectRegionFromList={handleSelectRegionFromList}
-        onNavigateToMap={handleNavigateToMap}
-        onNavigateBreadcrumb={handleNavigateBreadcrumb}
-        rulerPoints={rulerPoints}
-        onUndoRulerPoint={() => setRulerPoints((prev) => prev.slice(0, -1))}
-        onClearRuler={() => setRulerPoints([])}
-        routeOrigin={routeOrigin}
-        routeDestination={routeDestination}
-        routePickSlot={routePickSlot}
-        onSetRoutePickSlot={setRoutePickSlot}
-        onSetRouteOrigin={setRouteOrigin}
-        onSetRouteDestination={setRouteDestination}
-        onSwapRouteEndpoints={() => {
-          setRouteOrigin(routeDestination);
-          setRouteDestination(routeOrigin);
-        }}
-        onStartRouteToMarker={handleStartRouteToMarker}
-        travelSpeed={travelSpeed}
-        onChangeTravelSpeed={setTravelSpeed}
-        difficultTerrain={difficultTerrain}
-        onToggleDifficultTerrain={() => setDifficultTerrain((v) => !v)}
-        allowAirships={allowAirships}
-        onToggleAllowAirships={() => setAllowAirships((v) => !v)}
-        allowPortals={allowPortals}
-        onToggleAllowPortals={() => setAllowPortals((v) => !v)}
-        computedRoute={computedRoute}
-        routeAlternatives={routeAlternatives}
-        selectedRouteIndex={selectedRouteIndex}
-        onSelectRouteIndex={setSelectedRouteIndex}
-        onEditMarker={(marker) =>
-          setMarkerModalState({
-            editingMarker: marker,
-            coords: { x: marker.x, y: marker.y },
-          })
-        }
-        onDeleteMarker={(marker) => void handleDeleteMarker(marker)}
-        onAttachSubmapToMarker={(marker) =>
-          setMapManagerState({
-            initialTab: 'attach',
-            parentMarker: marker,
-          })
-        }
-        onOpenMapManager={() =>
-          setMapManagerState({
-            initialTab: 'attach',
-            parentMarker: null,
-          })
-        }
-        devStudio={
-          isDevAtlasStudio || isCampaignMasterStudio
-            ? {
-                studioMode: isCampaignMasterStudio
-                  ? 'campaign-master'
-                  : 'dev-atlas',
-                tab: devStudioTab,
-                onChangeTab: (nextTab) => {
-                  setDevStudioTab(nextTab);
-                  if (nextTab !== 'markers') setDevMarkerDraft(null);
-                  if (nextTab !== 'regions') setDevRegionDraft(null);
-                },
-                routes: activeMapRoutes,
-                draftRoute,
-                dirtyRoutes: Boolean(devDirtyRoutes[activeMap.id]),
-                savingRoutes: savingDevRoutes,
-                onChangeDraftRoute: setDraftRoute,
-                onAddRouteFromDraft: () => void handleAddDevRouteFromDraft(),
-                onDeleteRoute: (id) => void handleDeleteDevRoute(id),
-                onClearAllRoutes: () => void handleClearAllDevRoutes(),
-                onSaveRoutesToProject: handleSaveDevRoutesToProject,
-                onResetRoutesToBuiltin: handleResetDevRoutesToBuiltin,
-                markerDraft: devMarkerDraft,
-                dirtyMarkers: Boolean(devDirtyMarkers[activeMap.id]),
-                savingMarkers: savingDevMarkers,
-                onStartNewMarker: handleStartNewDevMarker,
-                onStartEditMarker: handleStartEditDevMarker,
-                onChangeMarkerDraft: setDevMarkerDraft,
-                onCommitMarkerDraft: () => void handleCommitDevMarker(),
-                onDeleteMarker: (id) => void handleDeleteDevMarker(id),
-                onSaveMarkersToProject: handleSaveDevMarkersToProject,
-                onResetMarkersToBuiltin: handleResetDevMarkersToBuiltin,
-                regionDraft: devRegionDraft,
-                dirtyRegions: Boolean(devDirtyRegions[activeMap.id]),
-                savingRegions: savingDevRegions,
-                onStartNewRegion: handleStartNewDevRegion,
-                onStartEditRegion: handleStartEditDevRegion,
-                onChangeRegionDraft: setDevRegionDraft,
-                onCommitRegionDraft: () => void handleCommitDevRegion(),
-                onDeleteRegion: (id) => void handleDeleteDevRegion(id),
-                onSaveRegionsToProject: handleSaveDevRegionsToProject,
-                onResetRegionsToBuiltin: handleResetDevRegionsToBuiltin,
-              }
-            : undefined
-        }
-      />
+          <MapOverlays
+            mode={mode}
+            isMaster={isMaster}
+            currentUserId={currentUserId}
+            activeMap={activeMap}
+            allMaps={atlas.maps}
+            breadcrumbMaps={breadcrumbMaps}
+            activeMapMarkers={activeMapMarkers}
+            activeMapRegions={activeMapRegions}
+            layers={layers}
+            onToggleLayer={handleToggleLayer}
+            activeTool={activeTool}
+            onChangeTool={handleChangeTool}
+            selectedMarker={selectedMarker}
+            selectedRegion={selectedRegion}
+            onClearSelection={() => {
+              setSelectedMarkerId(null);
+              setSelectedRegionId(null);
+            }}
+            onSelectMarkerFromList={handleSelectMarkerFromList}
+            onSelectRegionFromList={handleSelectRegionFromList}
+            onNavigateToMap={handleNavigateToMap}
+            onNavigateBreadcrumb={handleNavigateBreadcrumb}
+            rulerPoints={rulerPoints}
+            onUndoRulerPoint={() => setRulerPoints((prev) => prev.slice(0, -1))}
+            onClearRuler={() => setRulerPoints([])}
+            routeOrigin={routeOrigin}
+            routeDestination={routeDestination}
+            routePickSlot={routePickSlot}
+            onSetRoutePickSlot={setRoutePickSlot}
+            onSetRouteOrigin={setRouteOrigin}
+            onSetRouteDestination={setRouteDestination}
+            onSwapRouteEndpoints={() => {
+              setRouteOrigin(routeDestination);
+              setRouteDestination(routeOrigin);
+            }}
+            onStartRouteToMarker={handleStartRouteToMarker}
+            travelSpeed={travelSpeed}
+            onChangeTravelSpeed={setTravelSpeed}
+            difficultTerrain={difficultTerrain}
+            onToggleDifficultTerrain={() => setDifficultTerrain((v) => !v)}
+            allowAirships={allowAirships}
+            onToggleAllowAirships={() => setAllowAirships((v) => !v)}
+            allowPortals={allowPortals}
+            onToggleAllowPortals={() => setAllowPortals((v) => !v)}
+            computedRoute={computedRoute}
+            routeAlternatives={routeAlternatives}
+            selectedRouteIndex={selectedRouteIndex}
+            onSelectRouteIndex={setSelectedRouteIndex}
+            onEditMarker={(marker) =>
+              setMarkerModalState({
+                editingMarker: marker,
+                coords: { x: marker.x, y: marker.y },
+              })
+            }
+            onDeleteMarker={(marker) => void handleDeleteMarker(marker)}
+            onAttachSubmapToMarker={(marker) =>
+              setMapManagerState({
+                initialTab: 'attach',
+                parentMarker: marker,
+              })
+            }
+            onOpenMapManager={() =>
+              setMapManagerState({
+                initialTab: 'attach',
+                parentMarker: null,
+              })
+            }
+            devStudio={
+              isDevAtlasStudio || isCampaignMasterStudio
+                ? {
+                    studioMode: isCampaignMasterStudio
+                      ? 'campaign-master'
+                      : 'dev-atlas',
+                    tab: devStudioTab,
+                    onChangeTab: (nextTab) => {
+                      setDevStudioTab(nextTab);
+                      if (nextTab !== 'markers') setDevMarkerDraft(null);
+                      if (nextTab !== 'regions') setDevRegionDraft(null);
+                    },
+                    routes: activeMapRoutes,
+                    draftRoute,
+                    dirtyRoutes: Boolean(devDirtyRoutes[activeMap.id]),
+                    savingRoutes: savingDevRoutes,
+                    onChangeDraftRoute: setDraftRoute,
+                    onAddRouteFromDraft: () => void handleAddDevRouteFromDraft(),
+                    onDeleteRoute: (id) => void handleDeleteDevRoute(id),
+                    onClearAllRoutes: () => void handleClearAllDevRoutes(),
+                    onSaveRoutesToProject: handleSaveDevRoutesToProject,
+                    onResetRoutesToBuiltin: handleResetDevRoutesToBuiltin,
+                    markerDraft: devMarkerDraft,
+                    dirtyMarkers: Boolean(devDirtyMarkers[activeMap.id]),
+                    savingMarkers: savingDevMarkers,
+                    onStartNewMarker: handleStartNewDevMarker,
+                    onStartEditMarker: handleStartEditDevMarker,
+                    onChangeMarkerDraft: setDevMarkerDraft,
+                    onCommitMarkerDraft: () => void handleCommitDevMarker(),
+                    onDeleteMarker: (id) => void handleDeleteDevMarker(id),
+                    onSaveMarkersToProject: handleSaveDevMarkersToProject,
+                    onResetMarkersToBuiltin: handleResetDevMarkersToBuiltin,
+                    regionDraft: devRegionDraft,
+                    dirtyRegions: Boolean(devDirtyRegions[activeMap.id]),
+                    savingRegions: savingDevRegions,
+                    onStartNewRegion: handleStartNewDevRegion,
+                    onStartEditRegion: handleStartEditDevRegion,
+                    onChangeRegionDraft: setDevRegionDraft,
+                    onCommitRegionDraft: () => void handleCommitDevRegion(),
+                    onDeleteRegion: (id) => void handleDeleteDevRegion(id),
+                    onSaveRegionsToProject: handleSaveDevRegionsToProject,
+                    onResetRegionsToBuiltin: handleResetDevRegionsToBuiltin,
+                  }
+                : undefined
+            }
+          />
+        </>
+      )}
 
       {/* Loading & Status Badges */}
       {loadingCampaign && (
@@ -1707,8 +1784,8 @@ export function InteractiveAtlasView({
       {mode === 'campaign' && isMaster && campaignId && mapManagerState && (
         <CampaignMapManagerModal
           campaignId={campaignId}
-          activeMap={activeMap}
-          activeMapMarkers={activeMapMarkers}
+          activeMap={hasAnyMap ? activeMap : null}
+          activeMapMarkers={hasAnyMap ? activeMapMarkers : []}
           allMaps={atlas.maps}
           campaignMapRecords={campaignBundle?.maps ?? []}
           initialParentMarker={mapManagerState.parentMarker}
@@ -1717,7 +1794,7 @@ export function InteractiveAtlasView({
           onSaved={async (targetMapId) => {
             await loadCampaignBundle();
             if (targetMapId) {
-              handleNavigateToMap(targetMapId, false);
+              handleNavigateToMap(targetMapId, !hasAnyMap);
             }
             showToast('Mapas da campanha atualizados!');
           }}

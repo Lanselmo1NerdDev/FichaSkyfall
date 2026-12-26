@@ -98,6 +98,10 @@ export function CampaignMapPage() {
           myRole={detail.myRole}
           currentUserId={user?.id ?? null}
           worldScenario={detail.campaign.restrictions.worldScenario ?? 'padrao'}
+          useOfficialMaps={detail.campaign.restrictions.useOfficialMaps ?? true}
+          officialMapScenario={
+            detail.campaign.restrictions.officialMapScenario ?? 'padrao'
+          }
           heightClassName="h-full rounded-none border-0 shadow-none"
         />
       </div>

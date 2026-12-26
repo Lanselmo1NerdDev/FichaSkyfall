@@ -28,7 +28,7 @@ type ManagerTab = 'attach' | 'replace' | 'list';
 
 interface CampaignMapManagerModalProps {
   campaignId: string;
-  activeMap: MapDefinition;
+  activeMap: MapDefinition | null;
   activeMapMarkers: MapMarker[];
   allMaps: MapDefinition[];
   campaignMapRecords: CampaignMapRecord[];
@@ -49,7 +49,9 @@ export function CampaignMapManagerModal({
   onClose,
   onSaved,
 }: CampaignMapManagerModalProps) {
-  const [tab, setTab] = useState<ManagerTab>(initialTab);
+  const [tab, setTab] = useState<ManagerTab>(
+    !activeMap && initialTab === 'replace' ? 'attach' : initialTab
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,7 +62,9 @@ export function CampaignMapManagerModal({
   const [externalUrl, setExternalUrl] = useState('');
 
   // Campos de Novo Sub-mapa / Mapa
-  const [attachAsSubmap, setAttachAsSubmap] = useState(true);
+  const [attachAsSubmap, setAttachAsSubmap] = useState(
+    Boolean(activeMap && (initialParentMarker || activeMapMarkers.length > 0))
+  );
   const [parentMarkerId, setParentMarkerId] = useState(
     initialParentMarker?.id ?? activeMapMarkers[0]?.id ?? ''
   );
@@ -69,20 +73,22 @@ export function CampaignMapManagerModal({
   );
   const [newSubtitle, setNewSubtitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
-  const [newUnit, setNewUnit] = useState<MapDistanceUnit>('m');
-  const [newScale, setNewScale] = useState<number>(1200);
+  const [newUnit, setNewUnit] = useState<MapDistanceUnit>(
+    activeMap ? 'm' : 'km'
+  );
+  const [newScale, setNewScale] = useState<number>(activeMap ? 1200 : 1000);
   const [newHidden, setNewHidden] = useState(false);
 
   // Campos de Substituir Mapa Atual
-  const [replaceName, setReplaceName] = useState(activeMap.name);
+  const [replaceName, setReplaceName] = useState(activeMap?.name ?? '');
   const [replaceSubtitle, setReplaceSubtitle] = useState(
-    activeMap.subtitle ?? ''
+    activeMap?.subtitle ?? ''
   );
   const [replaceUnit, setReplaceUnit] = useState<MapDistanceUnit>(
-    activeMap.distanceUnit
+    activeMap?.distanceUnit ?? 'km'
   );
   const [replaceScale, setReplaceScale] = useState<number>(
-    activeMap.scaleWidthUnits
+    activeMap?.scaleWidthUnits ?? 1000
   );
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -142,8 +148,8 @@ export function CampaignMapManagerModal({
         campaignId,
         mapKey,
         replacesOfficialMapId: null,
-        parentMapKey: attachAsSubmap ? activeMap.id : null,
-        parentMarkerId: attachAsSubmap ? parentMarkerId : null,
+        parentMapKey: attachAsSubmap && activeMap ? activeMap.id : null,
+        parentMarkerId: attachAsSubmap && activeMap ? parentMarkerId : null,
         name: newName.trim(),
         subtitle: newSubtitle.trim() || null,
         description: newDescription.trim() || null,
@@ -167,6 +173,7 @@ export function CampaignMapManagerModal({
 
   const handleReplaceSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!activeMap) return;
     setBusy(true);
     setError(null);
     try {
@@ -220,7 +227,7 @@ export function CampaignMapManagerModal({
   };
 
   const handleRestoreActiveOfficial = async () => {
-    if (!activeMap.campaignMapRecordId) return;
+    if (!activeMap?.campaignMapRecordId) return;
     if (
       !window.confirm(
         `Restaurar o mapa oficial padrão de "${activeMap.name}"? A imagem customizada será removida.`
@@ -258,7 +265,7 @@ export function CampaignMapManagerModal({
     setError(null);
     try {
       await deleteCampaignMap(rec.id, rec.storagePath);
-      await onSaved(rec.mapKey === activeMap.id ? 'opath-continente' : undefined);
+      await onSaved(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao excluir mapa.');
     } finally {
@@ -357,7 +364,14 @@ export function CampaignMapManagerModal({
               Gerenciar Mapas da Campanha (Mestre)
             </h2>
             <p className="text-[11px] text-muted">
-              Mapa atual: <strong className="text-foreground">{activeMap.name}</strong>
+              {activeMap ? (
+                <>
+                  Mapa atual:{' '}
+                  <strong className="text-foreground">{activeMap.name}</strong>
+                </>
+              ) : (
+                'Configure o mapa principal do seu Cenário Próprio'
+              )}
             </p>
           </div>
           <button
@@ -373,8 +387,10 @@ export function CampaignMapManagerModal({
         <div className="px-5 pt-3 border-b border-border flex gap-1.5">
           {(
             [
-              ['attach', 'Anexar Novo Mapa', MapIcon],
-              ['replace', 'Substituir Mapa Atual', RefreshCw],
+              ['attach', activeMap ? 'Anexar Novo Mapa' : 'Novo Mapa Principal', MapIcon],
+              ...(activeMap
+                ? ([['replace', 'Substituir Mapa Atual', RefreshCw]] as const)
+                : []),
               ['list', `Mapas da Mesa (${campaignMapRecords.length})`, ImagePlus],
             ] as const
           ).map(([key, label, Icon]) => (
@@ -407,28 +423,30 @@ export function CampaignMapManagerModal({
           {/* TAB 1: ANEXAR NOVO MAPA / SUB-MAPA */}
           {tab === 'attach' && (
             <form onSubmit={(e) => void handleAttachSubmit(e)} className="space-y-4">
-              <div className="flex flex-wrap gap-3">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
-                  <input
-                    type="radio"
-                    checked={attachAsSubmap}
-                    onChange={() => setAttachAsSubmap(true)}
-                    className="accent-primary"
-                  />
-                  Sub-mapa vinculado a um ponto deste mapa
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
-                  <input
-                    type="radio"
-                    checked={!attachAsSubmap}
-                    onChange={() => setAttachAsSubmap(false)}
-                    className="accent-primary"
-                  />
-                  Novo mapa independente no seletor principal
-                </label>
-              </div>
+              {activeMap && (
+                <div className="flex flex-wrap gap-3">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input
+                      type="radio"
+                      checked={attachAsSubmap}
+                      onChange={() => setAttachAsSubmap(true)}
+                      className="accent-primary"
+                    />
+                    Sub-mapa vinculado a um ponto deste mapa
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input
+                      type="radio"
+                      checked={!attachAsSubmap}
+                      onChange={() => setAttachAsSubmap(false)}
+                      className="accent-primary"
+                    />
+                    Novo mapa independente no seletor principal
+                  </label>
+                </div>
+              )}
 
-              {attachAsSubmap && (
+              {activeMap && attachAsSubmap && (
                 <label className="space-y-1 block">
                   <span className="font-semibold text-foreground">
                     Ponto / Cidade que abrirá este mapa *
@@ -561,7 +579,7 @@ export function CampaignMapManagerModal({
           )}
 
           {/* TAB 2: SUBSTITUIR MAPA ATUAL */}
-          {tab === 'replace' && (
+          {tab === 'replace' && activeMap && (
             <form onSubmit={(e) => void handleReplaceSubmit(e)} className="space-y-4">
               <div className="rounded-lg border border-border bg-surface-elevated p-3 text-[11px] text-muted">
                 Substitua a imagem de <strong className="text-foreground">{activeMap.name}</strong>{' '}

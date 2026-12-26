@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Check,
@@ -10,17 +10,12 @@ import {
   Plus,
   Shield,
   Users,
-  X,
 } from 'lucide-react';
-import type { CampaignScenarioId } from '@/types';
-import { CAMPAIGN_SCENARIOS, getScenarioMeta } from '@/data/maps';
-import {
-  createCampaign,
-  listMyCampaigns,
-  type CampaignWithRole,
-} from '@/services';
+import { getScenarioMeta } from '@/data/maps';
+import { listMyCampaigns, type CampaignWithRole } from '@/services';
 import { useAuthStore } from '@/store/useAuthStore';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { CreateCampaignModal } from '@/components/campaign/CreateCampaignModal';
 import { SkyfallSectionHeader } from '@/components/ui/SkyfallOrnaments';
 
 export function CampaignsPage() {
@@ -32,13 +27,6 @@ export function CampaignsPage() {
   const [showAuth, setShowAuth] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Form criação
-  const [name, setName] = useState('');
-  const [startingLevel, setStartingLevel] = useState(1);
-  const [allowCurses, setAllowCurses] = useState(true);
-  const [worldScenario, setWorldScenario] = useState<CampaignScenarioId>('padrao');
-  const [creating, setCreating] = useState(false);
 
   const loadCampaigns = useCallback(async () => {
     if (!configured || !user) {
@@ -62,37 +50,6 @@ export function CampaignsPage() {
   useEffect(() => {
     void loadCampaigns();
   }, [loadCampaigns]);
-
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setCreating(true);
-    setError(null);
-    try {
-      const created = await createCampaign({
-        name,
-        startingLevel,
-        restrictions: {
-          allowCurses,
-          blockedLegacyIds: [],
-          blockedCurseIds: [],
-          blockedClassIds: [],
-          blockedPathIds: [],
-          enabledPacks: ['core'],
-          worldScenario,
-        },
-      });
-      setShowCreate(false);
-      setName('');
-      setStartingLevel(1);
-      setWorldScenario('padrao');
-      navigate(`/campanhas/${created.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao criar campanha.');
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const copyInviteLink = async (campaign: CampaignWithRole) => {
     const url = `${window.location.origin}/join/${campaign.inviteToken}`;
@@ -241,6 +198,9 @@ export function CampaignsPage() {
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-elevated border border-border">
                       <MapIcon className="w-3 h-3 text-accent" />
                       {getScenarioMeta(camp.restrictions.worldScenario).name}
+                      {camp.restrictions.worldScenario === 'proprio' &&
+                        camp.restrictions.useOfficialMaps === false &&
+                        ' · Mapa próprio'}
                     </span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-elevated border border-border">
                       <Shield className="w-3 h-3 text-accent" />
@@ -287,130 +247,13 @@ export function CampaignsPage() {
 
       {/* Modal Criar Campanha */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-xl border border-border bg-surface shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
-              <h2 className="font-display text-lg font-bold">Nova Campanha</h2>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="p-1 rounded text-muted hover:text-foreground cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreate} className="p-5 space-y-4 overflow-y-auto">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted block">
-                  Nome da Campanha
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: Crônicas da Queda em Sodori"
-                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              {/* Versão do Cenário / Mapa Base do Continente */}
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-muted block">
-                  Cenário de Skyfall (define o mapa geral do continente)
-                </label>
-                <div className="space-y-2">
-                  {CAMPAIGN_SCENARIOS.map((sc) => {
-                    const selected = worldScenario === sc.id;
-                    return (
-                      <button
-                        key={sc.id}
-                        type="button"
-                        onClick={() => setWorldScenario(sc.id)}
-                        className={`w-full text-left rounded-lg border p-2.5 flex items-center gap-3 transition cursor-pointer ${
-                          selected
-                            ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
-                            : 'border-border bg-surface-elevated/60 hover:border-primary/50'
-                        }`}
-                      >
-                        <img
-                          src={sc.previewImageUrl}
-                          alt={sc.mapName}
-                          className="w-16 h-12 rounded object-cover border border-border shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-display font-bold text-foreground flex items-center gap-1.5">
-                            <span>{sc.name}</span>
-                            {sc.id === 'padrao' && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary dark:text-accent font-semibold">
-                                Padrão
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] font-semibold text-primary dark:text-accent truncate">
-                            {sc.mapName}
-                          </div>
-                          <p className="text-[10px] text-muted line-clamp-2 mt-0.5">
-                            {sc.description}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted block">
-                  Nível Inicial (1–12)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={12}
-                  value={startingLevel}
-                  onChange={(e) =>
-                    setStartingLevel(Math.max(1, Math.min(12, Number(e.target.value) || 1)))
-                  }
-                  className="w-28 px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowCurses}
-                  onChange={(e) => setAllowCurses(e.target.checked)}
-                  className="accent-accent"
-                />
-                <span className="text-foreground">
-                  Permitir Maldições na criação (você pode ajustar restrições
-                  detalhadas depois)
-                </span>
-              </label>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="px-3.5 py-2 rounded-md border border-border text-xs text-muted hover:text-foreground cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 cursor-pointer disabled:opacity-50"
-                >
-                  {creating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Criar Campanha
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <CreateCampaignModal
+          onClose={() => setShowCreate(false)}
+          onCreated={(created) => {
+            setShowCreate(false);
+            navigate(`/campanhas/${created.id}`);
+          }}
+        />
       )}
 
       {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}

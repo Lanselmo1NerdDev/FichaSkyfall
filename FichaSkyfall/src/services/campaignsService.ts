@@ -3,6 +3,8 @@ import {
   type Campaign,
   type CampaignMember,
   type CampaignRestrictions,
+  type CampaignScenarioId,
+  type OfficialScenarioId,
 } from '@/types';
 import { requireSupabaseClient } from './supabaseClient';
 import {
@@ -41,18 +43,58 @@ export interface CampaignInvitePreview {
   status: 'active' | 'archived';
 }
 
+const OFFICIAL_SCENARIO_IDS = new Set<OfficialScenarioId>([
+  'padrao',
+  'codinome-ampulheta',
+  'sinfonia-sangue-macabro',
+]);
+
+const VALID_SCENARIO_IDS = new Set<CampaignScenarioId>([
+  'padrao',
+  'codinome-ampulheta',
+  'sinfonia-sangue-macabro',
+  'proprio',
+]);
+
+export function resolveEffectiveMapScenario(
+  restrictions?: Partial<CampaignRestrictions> | null
+): OfficialScenarioId | null {
+  const scenario =
+    restrictions?.worldScenario &&
+    VALID_SCENARIO_IDS.has(restrictions.worldScenario)
+      ? restrictions.worldScenario
+      : 'padrao';
+
+  if (scenario === 'proprio') {
+    if (restrictions?.useOfficialMaps === false) {
+      return null;
+    }
+    const base = restrictions?.officialMapScenario;
+    return base && OFFICIAL_SCENARIO_IDS.has(base) ? base : 'padrao';
+  }
+
+  return scenario;
+}
+
 export function normalizeRestrictions(
   raw?: Partial<CampaignRestrictions> | null
 ): CampaignRestrictions {
-  const validScenarios = new Set([
-    'padrao',
-    'codinome-ampulheta',
-    'sinfonia-sangue-macabro',
-  ]);
-  const worldScenario =
-    raw?.worldScenario && validScenarios.has(raw.worldScenario)
+  const worldScenario: CampaignScenarioId =
+    raw?.worldScenario && VALID_SCENARIO_IDS.has(raw.worldScenario)
       ? raw.worldScenario
       : 'padrao';
+
+  const isCustomScenario = worldScenario === 'proprio';
+  const useOfficialMaps = isCustomScenario
+    ? raw?.useOfficialMaps ?? true
+    : true;
+  const officialMapScenario: OfficialScenarioId | undefined =
+    isCustomScenario && useOfficialMaps
+      ? raw?.officialMapScenario &&
+        OFFICIAL_SCENARIO_IDS.has(raw.officialMapScenario)
+        ? raw.officialMapScenario
+        : 'padrao'
+      : undefined;
 
   return {
     allowCurses: raw?.allowCurses ?? DEFAULT_CAMPAIGN_RESTRICTIONS.allowCurses,
@@ -71,6 +113,8 @@ export function normalizeRestrictions(
         ? raw.enabledPacks
         : ['core'],
     worldScenario,
+    useOfficialMaps,
+    ...(officialMapScenario ? { officialMapScenario } : {}),
   };
 }
 
