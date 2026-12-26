@@ -5,3 +5,4 @@ export * from './sheet';
 export * from './dice';
 export * from './campaign';
 export * from './rules';
+export * from './map';

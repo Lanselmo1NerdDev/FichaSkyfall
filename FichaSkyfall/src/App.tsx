@@ -34,6 +34,14 @@ const JoinCampaignPage = lazy(() =>
     default: m.JoinCampaignPage,
   }))
 );
+const MapPage = lazy(() =>
+  import('@/pages/MapPage').then((m) => ({ default: m.MapPage }))
+);
+const CampaignMapPage = lazy(() =>
+  import('@/pages/CampaignMapPage').then((m) => ({
+    default: m.CampaignMapPage,
+  }))
+);
 
 function PageFallback() {
   return (
@@ -61,8 +69,10 @@ export default function App() {
           <Route path="/criar" element={<WizardPage />} />
           <Route path="/ficha/:id" element={<SheetPage />} />
           <Route path="/enciclopedia" element={<EncyclopediaPage />} />
+          <Route path="/mapa" element={<MapPage />} />
           <Route path="/campanhas" element={<CampaignsPage />} />
           <Route path="/campanhas/:id" element={<CampaignDetailPage />} />
+          <Route path="/campanhas/:id/mapa" element={<CampaignMapPage />} />
           <Route path="/join/:token" element={<JoinCampaignPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

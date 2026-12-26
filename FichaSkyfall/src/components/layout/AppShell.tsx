@@ -6,6 +6,7 @@ import {
   CloudOff,
   FilePlus2,
   Home,
+  Map as MapIcon,
   Moon,
   ScrollText,
   Sun,
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { to: '/fichas', label: 'Fichas', icon: ScrollText },
   { to: '/criar', label: 'Criar', icon: FilePlus2 },
   { to: '/campanhas', label: 'Campanhas', icon: Users },
+  { to: '/mapa', label: 'Mapa', icon: MapIcon },
   { to: '/enciclopedia', label: 'Enciclopédia', icon: BookOpen },
 ] as const;
 
@@ -39,7 +41,8 @@ function getPageFooterMeta(pathname: string): { code: string; label: string } {
   if (pathname.startsWith('/campanhas') || pathname.startsWith('/join')) {
     return { code: '05', label: 'Campanhas e Mesas' };
   }
-  if (pathname.startsWith('/enciclopedia')) return { code: '06', label: 'Regras do Jogo' };
+  if (pathname.startsWith('/mapa')) return { code: '06', label: 'Atlas de Opath' };
+  if (pathname.startsWith('/enciclopedia')) return { code: '07', label: 'Regras do Jogo' };
   return { code: '1.0', label: 'Opath' };
 }
 
@@ -50,6 +53,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [showAuth, setShowAuth] = useState(false);
 
   const footerMeta = getPageFooterMeta(location.pathname);
+  const isFullBleedMap =
+    location.pathname === '/mapa' ||
+    /^\/campanhas\/[^/]+\/mapa$/.test(location.pathname);
 
   return (
     <div className="min-h-screen flex flex-col text-foreground pb-16 md:pb-0 relative">
@@ -72,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-0.5 lg:gap-1">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
               const active =
                 to === '/'
@@ -82,13 +88,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={to}
                   to={to}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-2 rounded-md text-xs lg:text-sm font-semibold transition whitespace-nowrap ${
                     active
                       ? 'bg-primary text-primary-foreground shadow-xs'
                       : 'text-muted hover:text-primary dark:hover:text-accent hover:bg-surface-elevated/80'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   {label}
                 </Link>
               );
@@ -138,15 +144,23 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-20 flex-1 max-w-7xl w-full mx-auto px-4 py-6 sm:py-8">
+      <main
+        className={
+          isFullBleedMap
+            ? 'relative z-20 flex-1 w-full'
+            : 'relative z-20 flex-1 max-w-7xl w-full mx-auto px-4 py-6 sm:py-8'
+        }
+      >
         {children}
       </main>
 
       {/* Rodapé editorial de página do livro */}
-      <SkyfallPageFooter sectionLabel={footerMeta.label} pageCode={footerMeta.code} />
+      {!isFullBleedMap && (
+        <SkyfallPageFooter sectionLabel={footerMeta.label} pageCode={footerMeta.code} />
+      )}
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 backdrop-blur grid grid-cols-5 shadow-lg">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-surface/95 backdrop-blur grid grid-cols-6 shadow-lg">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
           const active =
             to === '/'

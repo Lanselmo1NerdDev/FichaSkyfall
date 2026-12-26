@@ -44,6 +44,16 @@ export interface CampaignInvitePreview {
 export function normalizeRestrictions(
   raw?: Partial<CampaignRestrictions> | null
 ): CampaignRestrictions {
+  const validScenarios = new Set([
+    'padrao',
+    'codinome-ampulheta',
+    'sinfonia-sangue-macabro',
+  ]);
+  const worldScenario =
+    raw?.worldScenario && validScenarios.has(raw.worldScenario)
+      ? raw.worldScenario
+      : 'padrao';
+
   return {
     allowCurses: raw?.allowCurses ?? DEFAULT_CAMPAIGN_RESTRICTIONS.allowCurses,
     blockedLegacyIds: Array.isArray(raw?.blockedLegacyIds)
@@ -60,6 +70,7 @@ export function normalizeRestrictions(
       Array.isArray(raw?.enabledPacks) && raw.enabledPacks.length > 0
         ? raw.enabledPacks
         : ['core'],
+    worldScenario,
   };
 }
 
