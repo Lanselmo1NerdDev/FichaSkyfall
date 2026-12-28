@@ -11,8 +11,8 @@ export const LEGACY_REFERENCE_ART: Record<string, ReferenceArt[]> = {
     },
     {
       src: '/images/legacies/anuro-3.webp',
-      alt: 'Ilustração colorida de um Anuro conjurador com cajado',
-      caption: 'Anuro — Conjurador',
+      alt: 'Ilustração oficial de Vitral, Anuro alquimista com frasco de poção',
+      caption: 'Vitral — Anuro Alquimista',
       contexts: ['wizard'],
       wizardOrder: 2,
     },
@@ -635,6 +635,14 @@ export const CURSE_REFERENCE_ART: Record<string, ReferenceArt[]> = {
     },
   ],
 };
+
+export const DEITIES_FEATURED_ART: ReferenceArt[] = [
+  {
+    src: '/images/deities/tabulario-divino.webp',
+    alt: 'O Tabulário Divino — pintura reunindo as Deusas de Opath, ilustração por Emanuelle Fontes',
+    caption: 'O Tabulário Divino — ilustração por Emanuelle Fontes',
+  },
+];
 
 export const EQUIPMENT_IMAGE_URL: Record<string, string> = {
   // Armas simples

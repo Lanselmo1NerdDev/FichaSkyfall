@@ -105,7 +105,7 @@ interface ReferenceArtViewerProps {
   activeHeritageId?: string;
   activeChoices?: ReferenceArtActiveChoices;
   context?: ReferenceArtContext;
-  variant?: 'sidebar' | 'inline' | 'encyclopedia';
+  variant?: 'sidebar' | 'inline' | 'encyclopedia' | 'featured';
   accentTone?: 'accent' | 'danger';
   className?: string;
 }
@@ -224,11 +224,13 @@ export function ReferenceArtViewer({
     accentTone === 'danger' ? 'text-danger' : 'text-accent';
 
   const stageHeightClass =
-    variant === 'sidebar'
-      ? 'h-64'
-      : variant === 'inline'
-        ? 'h-56 sm:h-64'
-        : 'h-56 sm:h-60';
+    variant === 'featured'
+      ? 'h-80 sm:h-[26rem]'
+      : variant === 'sidebar'
+        ? 'h-64'
+        : variant === 'inline'
+          ? 'h-56 sm:h-64'
+          : 'h-56 sm:h-60';
 
   if (!current || failedSrcs[current.src]) {
     return (

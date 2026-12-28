@@ -19,6 +19,7 @@ import {
   getExpansionPackMeta,
 } from '@/data/expansions';
 import { SKILLS_BY_ID } from '@/data/skills';
+import { DEITIES_FEATURED_ART } from '@/data/core/referenceArt';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
 import {
   resolveEnabledContentPacks,
@@ -1238,16 +1239,79 @@ export function EncyclopediaPage() {
         ))}
 
       {/* Tab 6: Deusas */}
-      {tab === 'deities' &&
-        (deities.length === 0 ? (
-          <EmptyCompendiumState label="Deusas" />
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {deities.map((deity) => (
-              <article
-                key={deity.id}
-                className="skyfall-card rounded-xl p-5 space-y-4 flex flex-col justify-between"
-              >
+      {tab === 'deities' && (
+        <div className="space-y-5">
+          {/* Destaque visual: O Tabulário Divino */}
+          <section className="skyfall-card rounded-xl p-5 sm:p-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-5 xl:col-span-4">
+                <ReferenceArtViewer
+                  artworks={DEITIES_FEATURED_ART}
+                  title="O Tabulário Divino"
+                  subtitle="Panteão de Opath · Obra em Destaque"
+                  context="encyclopedia"
+                  variant="featured"
+                />
+              </div>
+              <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-display font-bold uppercase tracking-widest px-2.5 py-1 rounded-md bg-accent/15 border border-accent/35 text-primary dark:text-accent">
+                    <Crown className="w-3 h-3" />
+                    Panteão de Opath
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-primary dark:text-accent">
+                    <SkyfallDisplayText text="O Tabulário Divino" />
+                  </h2>
+                  <DiamondDivider className="opacity-60" />
+                </div>
+
+                <p className="font-book text-[15.5px] text-foreground/90 leading-relaxed">
+                  As Deusas de Opath são forças vivas que moldam dogmas, ritos e
+                  bênçãos por todo o continente. A pintura oficial{' '}
+                  <em className="text-foreground">O Tabulário Divino</em>,
+                  ilustrada por Emanuelle Fontes, retrata o panteão reunido —
+                  clique na obra para ampliar em tela cheia e explore abaixo os
+                  dogmas, símbolos sagrados, bênçãos e penitências de cada
+                  divindade.
+                </p>
+
+                {deities.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <SkyfallSubheader
+                      title="Acesso Rápido às Divindades"
+                      count={deities.length}
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {deities.map((deity) => (
+                        <a
+                          key={deity.id}
+                          href={`#deity-${deity.id}`}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-surface-elevated border border-border text-foreground hover:border-accent hover:text-accent transition"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-1.5 h-1.5 rotate-45 bg-primary/70 dark:bg-accent/70"
+                          />
+                          {deity.name}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {deities.length === 0 ? (
+            <EmptyCompendiumState label="Deusas" />
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {deities.map((deity) => (
+                <article
+                  key={deity.id}
+                  id={`deity-${deity.id}`}
+                  className="skyfall-card rounded-xl p-5 space-y-4 flex flex-col justify-between scroll-mt-24"
+                >
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
@@ -1337,8 +1401,10 @@ export function EncyclopediaPage() {
                 </div>
               </article>
             ))}
-          </div>
-        ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tab 7: Magias */}
       {tab === 'spells' && (
