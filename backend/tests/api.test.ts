@@ -57,6 +57,25 @@ describe('Backend HTTP API (/api/v1)', () => {
     expect(evalRes.data.maxVolume).toBe(25); // FOR +3 -> 16 + 9 = 25
     expect(evalRes.data.preview.computed.maxHp).toBeGreaterThan(0);
 
+    const evalWithoutHeritage = await postJson<{
+      stepStatuses: Record<string, boolean>;
+      canFinish: boolean;
+      preview: SkyfallSheet;
+    }>('/api/v1/wizard/evaluate', {
+      state: { ...VALID_WIZARD_STATE, heritageId: undefined },
+    });
+    expect(evalWithoutHeritage.status).toBe(200);
+    expect(evalWithoutHeritage.data.stepStatuses.legacy).toBe(false);
+    expect(evalWithoutHeritage.data.canFinish).toBe(false);
+    expect(evalWithoutHeritage.data.preview.heritageId).toBe('');
+
+    const missingHeritageRes = await postJson<{ error: { code: string } }>(
+      '/api/v1/wizard/build',
+      { state: { ...VALID_WIZARD_STATE, heritageId: undefined } }
+    );
+    expect(missingHeritageRes.status).toBe(422);
+    expect(missingHeritageRes.data.error.code).toBe('WIZARD_VALIDATION_FAILED');
+
     const incompleteRes = await postJson<{ error: { code: string } }>(
       '/api/v1/wizard/build',
       { state: { ...VALID_WIZARD_STATE, name: '' } }
@@ -71,6 +90,48 @@ describe('Backend HTTP API (/api/v1)', () => {
     expect(builtRes.status).toBe(201);
     expect(builtRes.data.sheet.name).toBe('Marina Vitz');
     expect(builtRes.data.sheet.computed.proficiencyBonus).toBe(2);
+
+    // Criação em nível > 1 via API: rejeita sem Trilha no nv. 2 e constrói com sucesso quando preenchido
+    const lv3Incomplete = await postJson<{ error: { code: string } }>(
+      '/api/v1/wizard/build',
+      { state: { ...VALID_WIZARD_STATE, targetLevel: 3 } }
+    );
+    expect(lv3Incomplete.status).toBe(422);
+    expect(lv3Incomplete.data.error.code).toBe('WIZARD_VALIDATION_FAILED');
+
+    const lv3CompleteState: CreationWizardState = {
+      ...VALID_WIZARD_STATE,
+      targetLevel: 3,
+      levelUpSelections: [
+        { classId: 'combatente', hpGainMethod: 'fixed', chosenPathId: 'guerreiro-koi' },
+        { classId: 'especialista', hpGainMethod: 'fixed' },
+      ],
+    };
+    const lv3Eval = await postJson<{
+      steps: string[];
+      stepStatuses: Record<string, boolean>;
+      canFinish: boolean;
+      preview: SkyfallSheet;
+    }>('/api/v1/wizard/evaluate', { state: lv3CompleteState });
+    expect(lv3Eval.status).toBe(200);
+    expect(lv3Eval.data.steps[0]).toBe('setup');
+    expect(lv3Eval.data.steps).toContain('progression');
+    expect(lv3Eval.data.stepStatuses.progression).toBe(true);
+    expect(lv3Eval.data.canFinish).toBe(true);
+    expect(lv3Eval.data.preview.level).toBe(3);
+
+    const lv3Built = await postJson<{ sheet: SkyfallSheet }>(
+      '/api/v1/wizard/build',
+      { state: lv3CompleteState }
+    );
+    expect(lv3Built.status).toBe(201);
+    expect(lv3Built.data.sheet.level).toBe(3);
+    expect(lv3Built.data.sheet.pathIds).toContain('guerreiro-koi');
+    expect(lv3Built.data.sheet.computed.classLevelsMap).toEqual({
+      combatente: 2,
+      especialista: 1,
+      ocultista: 0,
+    });
   });
 
   it('executa validate-and-save, bloqueia wipe crítico com 409 e reidrata em lote', async () => {

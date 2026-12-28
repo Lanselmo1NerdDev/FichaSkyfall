@@ -19,6 +19,11 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
   const selectedCurse = state.curseId
     ? curses.find((c) => c.id === state.curseId)
     : undefined;
+  const hasValidHeritage = Boolean(
+    selectedLegacy &&
+      state.heritageId &&
+      selectedLegacy.heritages.some((h) => h.id === state.heritageId)
+  );
 
   const availableTalents = [
     ...(selectedLegacy?.talents ?? []),
@@ -48,13 +53,14 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
                 key={legacy.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() =>
+                onClick={() => {
+                  if (active) return;
                   onChange({
                     legacyId: legacy.id,
-                    heritageId: legacy.heritages[0]?.id,
+                    heritageId: undefined,
                     legacyTalentId: legacy.talents[0]?.id,
-                  })
-                }
+                  });
+                }}
                 className={`flex flex-col justify-between text-left rounded-lg border p-4 transition cursor-pointer ${
                   active
                     ? 'border-accent bg-primary/25 ring-1 ring-accent'
@@ -174,16 +180,27 @@ export function LegacyStep({ state, onChange, restrictions }: Props) {
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-accent">
-              Herança de {selectedLegacy.name} (Obrigatória)
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-accent">
+                Herança de {selectedLegacy.name} (Obrigatória)
+              </h3>
+              {!hasValidHeritage && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded skyfall-alert-warning">
+                  Selecione uma herança para prosseguir
+                </span>
+              )}
+            </div>
+            <div
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+              aria-label={`Heranças de ${selectedLegacy.name}`}
+            >
               {selectedLegacy.heritages.map((heritage) => {
                 const active = state.heritageId === heritage.id;
                 return (
                   <button
                     key={heritage.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onChange({ heritageId: heritage.id })}
                     className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
                       active

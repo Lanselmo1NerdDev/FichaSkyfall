@@ -1,4 +1,5 @@
 import type {
+  AttributeRecord,
   CampaignRestrictions,
   ClassId,
   SkyfallSheet,
@@ -15,14 +16,19 @@ import { getIntBonusChoices, getMaxVolume } from './formulas';
 import { meetsRequirements } from './actions/conditions';
 import { recalculateSheet } from './recalculateSheet';
 import {
-  buildInitialSheet,
+  buildLevel1Sheet,
   getCreationSteps,
   isCreationStepComplete,
+  normalizeTargetLevel,
+  resolveWizardLevelUpSelection,
   validateFixedAttributes,
+  validateWizardProgressionStep,
   type CreationStepId,
   type CreationWizardState,
+  type WizardLevelUpDraft,
 } from './wizardRules/creationRules';
 import {
+  applyLevelUp,
   getLevelUpRequirements,
   type LevelUpRequirements,
   type LevelUpSelection,
@@ -41,6 +47,21 @@ export interface SheetValidationResult {
   warnings: ValidationIssue[];
 }
 
+export interface WizardProgressionLevelEvaluation {
+  characterLevel: number;
+  selection: WizardLevelUpDraft;
+  requirements: LevelUpRequirements;
+  eligibleTalents: TalentDefinition[];
+  availablePaths: Array<{ id: string; name: string; category: string; summary: string }>;
+  existingPathIds: string[];
+  existingSpellIds: string[];
+  existingTrickIds: string[];
+  baseAttributesBeforeLevel: AttributeRecord;
+  effectiveConBeforeLevel: number;
+  valid: boolean;
+  issues: ValidationIssue[];
+}
+
 export interface WizardEvaluationResult {
   steps: CreationStepId[];
   stepStatuses: Record<CreationStepId, boolean>;
@@ -50,6 +71,7 @@ export interface WizardEvaluationResult {
   maxVolume: number;
   usedVolume: number;
   occultistSpellsExpected: { total: number; tricks: number } | null;
+  progressionLevels?: WizardProgressionLevelEvaluation[];
   preview: SkyfallSheet;
 }
 
@@ -235,15 +257,90 @@ export function validateSheet(sheet: SkyfallSheet): SheetValidationResult {
 
 /**
  * Avalia o estado atual do Wizard de Criação em uma única chamada de backend:
- * passos dinâmicos, status de completude, validações de atributos, limites e preview recalculado.
+ * passos dinâmicos, status de completude, validações de atributos, progressão de níveis (2..12),
+ * limites e preview recalculado.
  */
 export function evaluateWizardState(
   state: CreationWizardState
 ): WizardEvaluationResult {
   const steps = getCreationSteps(state);
+  const targetLevel = normalizeTargetLevel(state.targetLevel);
+  const restrictions: CampaignRestrictions = {
+    ...DEFAULT_CAMPAIGN_RESTRICTIONS,
+    enabledPacks: state.enabledPacks ?? ['core'],
+  };
+
+  let preview = buildLevel1Sheet(state, 'preview');
+  let progressionLevels: WizardProgressionLevelEvaluation[] | undefined;
+
+  if (targetLevel > 1) {
+    progressionLevels = [];
+    const initialClassId = preview.classLevels[0]?.classId ?? state.classId ?? 'combatente';
+
+    for (let lvl = 2; lvl <= targetLevel; lvl += 1) {
+      const rawSelection = state.levelUpSelections?.[lvl - 2];
+      const resolvedSelection = resolveWizardLevelUpSelection(
+        state,
+        lvl - 2,
+        initialClassId
+      );
+      const reqs = getLevelUpRequirements(
+        preview,
+        resolvedSelection.classId,
+        resolvedSelection.occultistTradition
+      );
+      const effectiveClassId =
+        resolvedSelection.classId !== initialClassId && !reqs.canMulticlass
+          ? initialClassId
+          : resolvedSelection.classId;
+      const options = getLevelUpOptions(preview, effectiveClassId, restrictions);
+      const issues = validateWizardProgressionStep(
+        preview,
+        rawSelection,
+        initialClassId
+      );
+
+      progressionLevels.push({
+        characterLevel: lvl,
+        selection: rawSelection ?? (lvl === 2 ? { classId: initialClassId } : {}),
+        requirements: reqs,
+        eligibleTalents: options.eligibleTalents,
+        availablePaths: options.availablePaths,
+        existingPathIds: [...preview.pathIds],
+        existingSpellIds: [...preview.spellIds],
+        existingTrickIds: [...preview.trickIds],
+        baseAttributesBeforeLevel: { ...preview.baseAttributes },
+        effectiveConBeforeLevel: preview.computed.effectiveAttributes.CON,
+        valid: issues.length === 0,
+        issues,
+      });
+
+      const safeSelection: LevelUpSelection =
+        effectiveClassId !== resolvedSelection.classId
+          ? { ...resolvedSelection, classId: effectiveClassId }
+          : resolvedSelection;
+      preview = applyLevelUp(preview, safeSelection);
+    }
+
+    preview = {
+      ...preview,
+      session: {
+        ...preview.session,
+        currentHp: preview.computed.maxHp,
+        currentEp: preview.computed.maxEp,
+      },
+    };
+  }
+
   const stepStatuses = {} as Record<CreationStepId, boolean>;
   for (const step of steps) {
-    stepStatuses[step] = isCreationStepComplete(step, state);
+    if (step === 'progression') {
+      stepStatuses[step] = Boolean(
+        state.classId && (progressionLevels?.every((l) => l.valid) ?? true)
+      );
+    } else {
+      stepStatuses[step] = isCreationStepComplete(step, state);
+    }
   }
 
   const fixedAttributesValidation =
@@ -252,7 +349,7 @@ export function evaluateWizardState(
       : { valid: true };
 
   const intBonusAllowed = getIntBonusChoices(state.baseAttributes.INT);
-  const maxVolume = getMaxVolume(state.baseAttributes.FOR);
+  const maxVolume = getMaxVolume(preview.computed.effectiveAttributes.FOR);
   const usedVolume = (state.initialInventory ?? []).reduce(
     (sum, item) => sum + item.volume * item.quantity,
     0
@@ -266,8 +363,6 @@ export function evaluateWizardState(
         }
       : null;
 
-  const preview = buildInitialSheet(state, 'preview');
-
   return {
     steps,
     stepStatuses,
@@ -277,6 +372,7 @@ export function evaluateWizardState(
     maxVolume,
     usedVolume,
     occultistSpellsExpected,
+    ...(progressionLevels ? { progressionLevels } : {}),
     preview,
   };
 }
@@ -316,6 +412,27 @@ export function validateWizardForBuild(state: CreationWizardState): {
       message: `Escolhas de bônus de INT (${intUsed}) excedem o permitido (${intAllowed}).`,
       severity: 'error',
     });
+  }
+
+  const targetLevel = normalizeTargetLevel(state.targetLevel);
+  if (targetLevel > 1 && state.classId) {
+    let working = buildLevel1Sheet(state, 'preview');
+    const initialClassId = working.classLevels[0]?.classId ?? state.classId;
+    for (let lvl = 2; lvl <= targetLevel; lvl += 1) {
+      const rawSelection = state.levelUpSelections?.[lvl - 2];
+      const resolved = resolveWizardLevelUpSelection(state, lvl - 2, initialClassId);
+      const levelIssues = validateWizardProgressionStep(
+        working,
+        rawSelection,
+        initialClassId
+      );
+      issues.push(...levelIssues);
+      if (resolved.classId !== initialClassId && lvl < 3) {
+        working = applyLevelUp(working, { ...resolved, classId: initialClassId });
+      } else {
+        working = applyLevelUp(working, resolved);
+      }
+    }
   }
 
   for (const step of incompleteSteps) {

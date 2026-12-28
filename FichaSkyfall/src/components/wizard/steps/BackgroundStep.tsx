@@ -3,6 +3,10 @@ import { Check, Search } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
 import { CORE_SKILLS, SKILLS_BY_ID, STANDARD_APTITUDES } from '@/data/skills';
 import type { CreationWizardState, SkillId } from '@/types';
+import {
+  computeInitialCurrencyBreakdown,
+  reconcileInitialInventory,
+} from '../initialEquipment';
 
 interface Props {
   state: CreationWizardState;
@@ -72,14 +76,41 @@ export function BackgroundStep({ state, onChange }: Props) {
             <button
               key={bg.id}
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (active) return;
+                const nextCurrencyChoices = state.currencyChoices
+                  ? {
+                      classMode: state.currencyChoices.classMode,
+                      classRolledTotal: state.currencyChoices.classRolledTotal,
+                      classRolls: state.currencyChoices.classRolls,
+                    }
+                  : undefined;
+                const nextInventory = reconcileInitialInventory(
+                  state.initialInventory,
+                  {
+                    classId: state.classId,
+                    classEquipmentChoices: state.classEquipmentChoices,
+                    backgroundId: bg.id,
+                    backgroundEquipmentChoices: undefined,
+                  }
+                );
+                const nextCurrency = computeInitialCurrencyBreakdown({
+                  classId: state.classId,
+                  backgroundId: bg.id,
+                  targetLevel: state.targetLevel,
+                  currencyChoices: nextCurrencyChoices,
+                });
                 onChange({
                   backgroundId: bg.id,
                   backgroundSkillChoices: [],
                   backgroundAptitudeChoices: [],
                   backgroundLanguages: [...bg.languagesFixed],
-                })
-              }
+                  backgroundEquipmentChoices: undefined,
+                  currencyChoices: nextCurrencyChoices,
+                  initialInventory: nextInventory,
+                  initialTrocados: nextCurrency.total,
+                });
+              }}
               className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
                 active
                   ? 'border-accent bg-primary/25 ring-1 ring-accent'

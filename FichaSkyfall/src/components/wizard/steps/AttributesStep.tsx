@@ -1,5 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dices, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  SkyfallExecutionIcon,
+  SkyfallFeatureCard,
+  type InspectedWizardCard,
+} from '@/components/shared/SkyfallFeatureCard';
 import { CORE_SKILLS } from '@/data/skills';
 import { dataRegistry } from '@/data/registry';
 import { rulesApi } from '@/services';
@@ -8,6 +13,7 @@ import type {
   AttributeKey,
   CreationWizardState,
   SkillId,
+  SpellDefinition,
 } from '@/types';
 import {
   ATTRIBUTE_KEYS,
@@ -20,6 +26,8 @@ interface Props {
   onChange: (patch: Partial<CreationWizardState>) => void;
   fixedValidation?: { valid: boolean; reason?: string };
   intBonusAllowed?: number;
+  onInspectCard?: (card: InspectedWizardCard | null) => void;
+  inspectedCard?: InspectedWizardCard | null;
 }
 
 const DEFAULT_FIXED: Record<AttributeKey, number> = {
@@ -36,6 +44,8 @@ export function AttributesStep({
   onChange,
   fixedValidation = { valid: true },
   intBonusAllowed = 0,
+  onInspectCard,
+  inspectedCard,
 }: Props) {
   const [pool, setPool] = useState<number[]>([...FIXED_ATTRIBUTE_VALUES]);
   const [rawRollTotals, setRawRollTotals] = useState<number[] | null>(null);
@@ -47,6 +57,12 @@ export function AttributesStep({
   const intTricks = state.intBonusTrickChoices ?? [];
   const intUsed = intSkills.length + intTricks.length;
   const tricksCatalog = dataRegistry.getSpells('truque');
+
+  useEffect(() => {
+    if (intBonusAllowed <= 0) {
+      onInspectCard?.(null);
+    }
+  }, [intBonusAllowed, onInspectCard]);
 
   const switchMethod = async (method: AttributeGenerationMethod) => {
     setRawRollTotals(null);
@@ -141,11 +157,12 @@ export function AttributesStep({
     }
   };
 
-  const toggleIntTrick = (trickId: string) => {
-    if (intTricks.includes(trickId)) {
-      onChange({ intBonusTrickChoices: intTricks.filter((t) => t !== trickId) });
+  const toggleIntTrick = (trick: SpellDefinition) => {
+    onInspectCard?.({ kind: 'spell', spell: trick });
+    if (intTricks.includes(trick.id)) {
+      onChange({ intBonusTrickChoices: intTricks.filter((t) => t !== trick.id) });
     } else if (intUsed < intBonusAllowed) {
-      onChange({ intBonusTrickChoices: [...intTricks, trickId] });
+      onChange({ intBonusTrickChoices: [...intTricks, trick.id] });
     }
   };
 
@@ -330,26 +347,42 @@ export function AttributesStep({
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs text-muted font-semibold">Ou Truques Mágicos extras:</p>
+            <p className="text-xs text-muted font-semibold">
+              Ou Truques Mágicos extras:{' '}
+              <span className="font-normal">
+                (clique para selecionar e visualizar o card do truque)
+              </span>
+            </p>
             <div className="flex flex-wrap gap-1.5">
               {tricksCatalog.map((tr) => {
                 const checked = intTricks.includes(tr.id);
+                const isInspected =
+                  inspectedCard?.kind === 'spell' && inspectedCard.spell.id === tr.id;
                 return (
                   <button
                     key={tr.id}
                     type="button"
-                    onClick={() => toggleIntTrick(tr.id)}
-                    className={`px-2.5 py-1 rounded border text-xs cursor-pointer ${
+                    onClick={() => toggleIntTrick(tr)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs cursor-pointer transition ${
                       checked
                         ? 'bg-primary text-primary-foreground border-accent'
-                        : 'bg-surface border-border text-muted hover:text-foreground'
+                        : isInspected
+                          ? 'bg-surface border-accent text-foreground ring-1 ring-accent/60'
+                          : 'bg-surface border-border text-muted hover:text-foreground hover:border-accent/50'
                     }`}
                   >
-                    {tr.name}
+                    <SkyfallExecutionIcon execution={tr.execution} className="w-3.5 h-3" />
+                    <span>{tr.name}</span>
                   </button>
                 );
               })}
             </div>
+
+            {inspectedCard?.kind === 'spell' && (
+              <div className="lg:hidden pt-2">
+                <SkyfallFeatureCard card={inspectedCard} />
+              </div>
+            )}
           </div>
         </div>
       )}

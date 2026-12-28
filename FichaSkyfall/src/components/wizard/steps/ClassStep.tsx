@@ -11,6 +11,10 @@ import type {
   SpellcastingAttributeKey,
 } from '@/types';
 import { ATTRIBUTE_KEYS } from '@/types';
+import {
+  computeInitialCurrencyBreakdown,
+  reconcileInitialInventory,
+} from '../initialEquipment';
 
 interface Props {
   state: CreationWizardState;
@@ -95,19 +99,48 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
             <button
               key={cls.id}
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (active) return;
+                const nextCurrencyChoices = state.currencyChoices
+                  ? {
+                      backgroundMode: state.currencyChoices.backgroundMode,
+                      backgroundRolledTotal:
+                        state.currencyChoices.backgroundRolledTotal,
+                      backgroundRolls: state.currencyChoices.backgroundRolls,
+                    }
+                  : undefined;
+                const nextInventory = reconcileInitialInventory(
+                  state.initialInventory,
+                  {
+                    classId: cls.id,
+                    classEquipmentChoices: undefined,
+                    backgroundId: state.backgroundId,
+                    backgroundEquipmentChoices: state.backgroundEquipmentChoices,
+                  }
+                );
+                const nextCurrency = computeInitialCurrencyBreakdown({
+                  classId: cls.id,
+                  backgroundId: state.backgroundId,
+                  targetLevel: state.targetLevel,
+                  currencyChoices: nextCurrencyChoices,
+                });
                 onChange({
                   classId: cls.id,
                   classProtectionChoices: [],
                   classSkillChoices: [],
+                  levelUpSelections: undefined,
+                  classEquipmentChoices: undefined,
+                  currencyChoices: nextCurrencyChoices,
+                  initialInventory: nextInventory,
+                  initialTrocados: nextCurrency.total,
                   fightingStyleId:
                     cls.id === 'combatente' ? cls.subChoices?.options[0]?.id : undefined,
                   specialtyId:
                     cls.id === 'especialista' ? cls.subChoices?.options[0]?.id : undefined,
                   occultistTradition: cls.id === 'ocultista' ? 'foco' : undefined,
                   spellcastingAttribute: cls.id === 'ocultista' ? 'INT' : undefined,
-                })
-              }
+                });
+              }}
               className={`text-left rounded-lg border p-4 transition cursor-pointer space-y-2 ${
                 active
                   ? 'border-accent bg-primary/25 ring-1 ring-accent'

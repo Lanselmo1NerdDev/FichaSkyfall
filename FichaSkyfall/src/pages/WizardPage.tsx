@@ -4,12 +4,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Image as ImageIcon,
   Loader2,
   RotateCcw,
   Shield,
-  Sparkles,
 } from 'lucide-react';
 import type {
   Campaign,
@@ -22,7 +22,7 @@ import type {
 } from '@/types';
 import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 import { dataRegistry } from '@/data/registry';
-import { EXPANSION_PACKS_META, getExpansionPackMeta } from '@/data/expansions';
+import { getExpansionPackMeta } from '@/data/expansions';
 import { getCampaignById, isSupabaseConfigured, rulesApi } from '@/services';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
@@ -30,16 +30,22 @@ import {
   useEntitlementsStore,
 } from '@/store/useEntitlementsStore';
 import { useSheetsStore } from '@/store/useSheetsStore';
+import { SetupStep } from '@/components/wizard/steps/SetupStep';
 import { LegacyStep } from '@/components/wizard/steps/LegacyStep';
 import { BackgroundStep } from '@/components/wizard/steps/BackgroundStep';
 import { ClassStep } from '@/components/wizard/steps/ClassStep';
 import { AttributesStep } from '@/components/wizard/steps/AttributesStep';
 import { SpellsStep } from '@/components/wizard/steps/SpellsStep';
+import { ProgressionStep } from '@/components/wizard/steps/ProgressionStep';
 import {
   DetailsStep,
   EquipmentStep,
 } from '@/components/wizard/steps/EquipmentAndDetailsStep';
 import { ReferenceArtViewer } from '@/components/shared/ReferenceArtViewer';
+import {
+  SkyfallFeatureCard,
+  type InspectedWizardCard,
+} from '@/components/shared/SkyfallFeatureCard';
 import {
   DiamondDivider,
   ShatteredRibbon,
@@ -47,16 +53,19 @@ import {
 } from '@/components/ui/SkyfallOrnaments';
 
 const STEP_LABELS: Record<CreationStepId, string> = {
+  setup: 'Configuração',
   legacy: 'Legado',
   background: 'Antecedente',
   class: 'Classe',
   attributes: 'Atributos',
   spells: 'Magias',
+  progression: 'Progressão',
   equipment: 'Equipamento',
   details: 'Detalhes',
 };
 
 const DEFAULT_STEPS: CreationStepId[] = [
+  'setup',
   'legacy',
   'background',
   'class',
@@ -66,6 +75,7 @@ const DEFAULT_STEPS: CreationStepId[] = [
 ];
 
 const INITIAL_DRAFT: CreationWizardState = {
+  targetLevel: 1,
   attributeMethod: 'fixed',
   baseAttributes: { FOR: 3, DES: 2, CON: 2, INT: 1, SAB: 0, CAR: -1 },
   fixedBonusAttribute: 'CON',
@@ -102,6 +112,7 @@ export function WizardPage() {
   const [evalError, setEvalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sidebarArtTab, setSidebarArtTab] = useState<'legacy' | 'curse'>('legacy');
+  const [inspectedCard, setInspectedCard] = useState<InspectedWizardCard | null>(null);
 
   useEffect(() => {
     const targetId = campaignIdParam ?? wizardDraft?.campaignId;
@@ -125,11 +136,14 @@ export function WizardPage() {
   const state: CreationWizardState = useMemo(() => {
     const base = wizardDraft ?? INITIAL_DRAFT;
     const effectiveCampaignId = campaignIdParam ?? base.campaignId;
+    const effectiveTargetLevel =
+      wizardDraft?.targetLevel ?? campaign?.startingLevel ?? INITIAL_DRAFT.targetLevel ?? 1;
     if (campaign) {
       return {
         ...base,
         campaignId: campaign.id,
         enabledPacks: campaign.restrictions.enabledPacks,
+        targetLevel: effectiveTargetLevel,
       };
     }
     const allowedStandalonePacks: ContentPackId[] = [
@@ -143,6 +157,7 @@ export function WizardPage() {
       ...base,
       ...(effectiveCampaignId ? { campaignId: effectiveCampaignId } : {}),
       enabledPacks: allowedStandalonePacks,
+      targetLevel: effectiveTargetLevel,
     };
   }, [wizardDraft, campaignIdParam, campaign, unlockedExpansions]);
 
@@ -179,7 +194,7 @@ export function WizardPage() {
         state.heritageId &&
         !stillLegacy.heritages.some((h) => h.id === state.heritageId)
       ) {
-        patch.heritageId = stillLegacy.heritages[0]?.id;
+        patch.heritageId = undefined;
       }
     }
 
@@ -221,7 +236,7 @@ export function WizardPage() {
 
   const steps = evaluation?.steps ?? DEFAULT_STEPS;
   const currentIdx = Math.min(wizardDraftStep, steps.length - 1);
-  const currentStep = steps[currentIdx] ?? 'legacy';
+  const currentStep = steps[currentIdx] ?? 'setup';
 
   const updateState = (patch: Partial<CreationWizardState>) => {
     const next = { ...state, ...patch };
@@ -231,10 +246,6 @@ export function WizardPage() {
   const setStepIndex = (idx: number) => {
     setWizardDraft(state, Math.max(0, Math.min(steps.length - 1, idx)));
   };
-
-  const canProceed = Boolean(evaluation?.stepStatuses[currentStep]);
-  const isLastStep = currentIdx === steps.length - 1;
-  const preview = evaluation?.preview ?? null;
 
   const selectedLegacy = state.legacyId
     ? dataRegistry
@@ -246,6 +257,30 @@ export function WizardPage() {
         .getCurses(effectiveRestrictions)
         .find((c) => c.id === state.curseId)
     : undefined;
+
+  const hasRequiredHeritage =
+    currentStep !== 'legacy' ||
+    Boolean(
+      selectedLegacy &&
+        state.heritageId &&
+        selectedLegacy.heritages.some((h) => h.id === state.heritageId)
+    );
+
+  const expectedExtraLevels = Math.max(0, (state.targetLevel ?? 1) - 1);
+  const hasCompleteProgression =
+    currentStep !== 'progression' ||
+    Boolean(
+      evaluation?.progressionLevels &&
+        evaluation.progressionLevels.length === expectedExtraLevels &&
+        evaluation.progressionLevels.every((lvl) => lvl.valid)
+    );
+
+  const canProceed =
+    Boolean(evaluation?.stepStatuses[currentStep]) &&
+    hasRequiredHeritage &&
+    hasCompleteProgression;
+  const isLastStep = currentIdx === steps.length - 1;
+  const preview = evaluation?.preview ?? null;
 
   const hasLegacyCurseArt = Boolean(
     state.curseId &&
@@ -269,6 +304,10 @@ export function WizardPage() {
       setSidebarArtTab('legacy');
     }
   }, [state.legacyId, state.heritageId]);
+
+  useEffect(() => {
+    setInspectedCard(null);
+  }, [currentStep]);
 
   const activeArtChoices = useMemo(
     () => ({
@@ -363,42 +402,6 @@ export function WizardPage() {
         </div>
       )}
 
-      {!campaign && unlockedExpansions.length > 0 && (
-        <div className="rounded-lg border border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-foreground font-semibold">
-            <Sparkles className="w-4 h-4 text-accent shrink-0" />
-            <span>Incluir expansões nesta ficha:</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {EXPANSION_PACKS_META.filter((p) =>
-              unlockedExpansions.includes(p.id)
-            ).map((pack) => {
-              const checked = (state.enabledPacks ?? ['core']).includes(pack.id);
-              return (
-                <label
-                  key={pack.id}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border cursor-pointer transition ${
-                    checked
-                      ? 'border-primary bg-primary/15 text-foreground font-semibold'
-                      : 'border-border bg-surface-elevated text-muted hover:text-foreground'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => handleToggleStandaloneExpansion(pack.id)}
-                    className="accent-accent"
-                  />
-                  <span>
-                    {pack.name} ({pack.universeCode})
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {evalError && (
         <div className="rounded-lg skyfall-alert-danger px-4 py-3 flex items-center gap-2 text-xs">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -412,7 +415,7 @@ export function WizardPage() {
           <div className="-ml-5 sm:-ml-6">
             <ShatteredRibbon variant="plum" size="md">
               <SkyfallDisplayText
-                text={`Assistente de Criação · Passo ${currentIdx + 1} de ${steps.length}`}
+                text={`Assistente de Criação · Etapa ${currentIdx} de ${steps.length - 1}`}
               />
             </ShatteredRibbon>
           </div>
@@ -447,7 +450,7 @@ export function WizardPage() {
                       : 'bg-surface-elevated/60 text-muted border border-border'
                 }`}
               >
-                {idx + 1}. {STEP_LABELS[stepId]}
+                {idx}. {STEP_LABELS[stepId]}
               </button>
             );
           })}
@@ -457,6 +460,15 @@ export function WizardPage() {
       {/* Corpo + Preview Lateral */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <section className="lg:col-span-8 skyfall-card rounded-xl p-5 sm:p-6">
+          {currentStep === 'setup' && (
+            <SetupStep
+              state={state}
+              onChange={updateState}
+              unlockedExpansions={unlockedExpansions}
+              onToggleExpansion={handleToggleStandaloneExpansion}
+              campaign={campaign}
+            />
+          )}
           {currentStep === 'legacy' && (
             <LegacyStep
               state={state}
@@ -480,6 +492,8 @@ export function WizardPage() {
               onChange={updateState}
               fixedValidation={evaluation?.fixedAttributesValidation}
               intBonusAllowed={evaluation?.intBonusAllowed ?? 0}
+              onInspectCard={setInspectedCard}
+              inspectedCard={inspectedCard}
             />
           )}
           {currentStep === 'spells' && (
@@ -487,6 +501,18 @@ export function WizardPage() {
               state={state}
               onChange={updateState}
               expectedSpells={evaluation?.occultistSpellsExpected}
+              onInspectCard={setInspectedCard}
+              inspectedCard={inspectedCard}
+            />
+          )}
+          {currentStep === 'progression' && (
+            <ProgressionStep
+              state={state}
+              onChange={updateState}
+              progressionLevels={evaluation?.progressionLevels}
+              restrictions={effectiveRestrictions}
+              onInspectCard={setInspectedCard}
+              inspectedCard={inspectedCard}
             />
           )}
           {currentStep === 'equipment' && (
@@ -495,6 +521,7 @@ export function WizardPage() {
               onChange={updateState}
               maxVolume={evaluation?.maxVolume}
               usedVolume={evaluation?.usedVolume}
+              restrictions={effectiveRestrictions}
             />
           )}
           {currentStep === 'details' && (
@@ -599,6 +626,41 @@ export function WizardPage() {
             </div>
           )}
 
+          {(currentStep === 'spells' ||
+            currentStep === 'progression' ||
+            (currentStep === 'attributes' && (evaluation?.intBonusAllowed ?? 0) > 0)) && (
+            <div className="hidden lg:block space-y-2">
+              {inspectedCard ? (
+                <SkyfallFeatureCard card={inspectedCard} />
+              ) : (
+                <div className="rounded-lg border border-dashed border-border bg-surface-elevated/40 h-44 p-4 flex flex-col items-center justify-center text-center gap-2">
+                  <BookOpen className="w-6 h-6 text-muted/80" />
+                  <p className="text-xs text-muted max-w-[230px]">
+                    {currentStep === 'attributes' ? (
+                      <>
+                        Clique em um <strong className="text-foreground">Truque Mágico</strong>{' '}
+                        extra ao lado para visualizar o card completo.
+                      </>
+                    ) : currentStep === 'spells' ? (
+                      <>
+                        Clique em um <strong className="text-foreground">Truque</strong> ou{' '}
+                        <strong className="text-foreground">Magia</strong> ao lado para
+                        visualizar o card completo.
+                      </>
+                    ) : (
+                      <>
+                        Selecione uma <strong className="text-foreground">Trilha</strong>,{' '}
+                        <strong className="text-foreground">Talento</strong> ou{' '}
+                        <strong className="text-foreground">Magia</strong> ao lado para
+                        visualizar o card completo.
+                      </>
+                    )}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="border-b border-border pb-3">
             <div className="flex items-center justify-between">
               <p className="text-[11px] uppercase tracking-widest text-accent font-semibold">
@@ -612,7 +674,7 @@ export function WizardPage() {
               {state.name?.trim() || 'Nova Personagem'}
             </h3>
             <p className="text-xs text-muted">
-              {legacyName} · {className} Nv. 1
+              {legacyName} · {className} Nv. {state.targetLevel ?? 1}
             </p>
           </div>
 

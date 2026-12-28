@@ -1,15 +1,29 @@
 import { useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { dataRegistry } from '@/data/registry';
-import type { CreationWizardState, SpellType } from '@/types';
+import {
+  SkyfallExecutionIcon,
+  SkyfallFeatureCard,
+  stripSkyfallInlineTokens,
+  type InspectedWizardCard,
+} from '@/components/shared/SkyfallFeatureCard';
+import type { CreationWizardState, SpellDefinition, SpellType } from '@/types';
 
 interface Props {
   state: CreationWizardState;
   onChange: (patch: Partial<CreationWizardState>) => void;
   expectedSpells?: { total: number; tricks: number } | null;
+  onInspectCard?: (card: InspectedWizardCard) => void;
+  inspectedCard?: InspectedWizardCard | null;
 }
 
-export function SpellsStep({ state, onChange, expectedSpells }: Props) {
+export function SpellsStep({
+  state,
+  onChange,
+  expectedSpells,
+  onInspectCard,
+  inspectedCard,
+}: Props) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<SpellType | 'all'>('all');
 
@@ -21,19 +35,21 @@ export function SpellsStep({ state, onChange, expectedSpells }: Props) {
   const selectedTricks = state.initialTrickIds ?? [];
   const selectedSpells = state.initialSpellIds ?? [];
 
-  const toggleTrick = (id: string) => {
-    if (selectedTricks.includes(id)) {
-      onChange({ initialTrickIds: selectedTricks.filter((t) => t !== id) });
+  const toggleTrick = (spell: SpellDefinition) => {
+    onInspectCard?.({ kind: 'spell', spell });
+    if (selectedTricks.includes(spell.id)) {
+      onChange({ initialTrickIds: selectedTricks.filter((t) => t !== spell.id) });
     } else if (selectedTricks.length < 3) {
-      onChange({ initialTrickIds: [...selectedTricks, id] });
+      onChange({ initialTrickIds: [...selectedTricks, spell.id] });
     }
   };
 
-  const toggleSpell = (id: string) => {
-    if (selectedSpells.includes(id)) {
-      onChange({ initialSpellIds: selectedSpells.filter((s) => s !== id) });
+  const toggleSpell = (spell: SpellDefinition) => {
+    onInspectCard?.({ kind: 'spell', spell });
+    if (selectedSpells.includes(spell.id)) {
+      onChange({ initialSpellIds: selectedSpells.filter((s) => s !== spell.id) });
     } else if (selectedSpells.length < expected.total) {
-      onChange({ initialSpellIds: [...selectedSpells, id] });
+      onChange({ initialSpellIds: [...selectedSpells, spell.id] });
     }
   };
 
@@ -96,7 +112,7 @@ export function SpellsStep({ state, onChange, expectedSpells }: Props) {
               <button
                 key={spell.id}
                 type="button"
-                onClick={() => toggleTrick(spell.id)}
+                onClick={() => toggleTrick(spell)}
                 className={`text-left rounded-lg border p-3 transition cursor-pointer ${
                   active
                     ? 'border-accent bg-primary/25 ring-1 ring-accent'
@@ -104,13 +120,21 @@ export function SpellsStep({ state, onChange, expectedSpells }: Props) {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sm">{spell.name}</span>
-                  {active && <Check className="w-4 h-4 text-accent" />}
+                  <span className="font-semibold text-sm inline-flex items-center gap-1.5 min-w-0">
+                    <SkyfallExecutionIcon
+                      execution={spell.execution}
+                      className="w-3.5 h-3 text-accent shrink-0"
+                    />
+                    <span className="truncate">{spell.name}</span>
+                  </span>
+                  {active && <Check className="w-4 h-4 text-accent shrink-0" />}
                 </div>
                 <p className="text-[11px] text-accent/80 capitalize mt-0.5">
                   {spell.type} · {spell.range}
                 </p>
-                <p className="text-xs text-muted mt-1 line-clamp-2">{spell.description}</p>
+                <p className="text-xs text-muted mt-1 line-clamp-2">
+                  {stripSkyfallInlineTokens(spell.flavor ?? spell.description)}
+                </p>
               </button>
             );
           })}
@@ -134,7 +158,7 @@ export function SpellsStep({ state, onChange, expectedSpells }: Props) {
               <button
                 key={spell.id}
                 type="button"
-                onClick={() => toggleSpell(spell.id)}
+                onClick={() => toggleSpell(spell)}
                 className={`text-left rounded-lg border p-3 transition cursor-pointer ${
                   active
                     ? 'border-accent bg-primary/25 ring-1 ring-accent'
@@ -142,18 +166,34 @@ export function SpellsStep({ state, onChange, expectedSpells }: Props) {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sm">{spell.name}</span>
-                  <span className="text-[11px] font-bold text-accent">{spell.epCost} PE</span>
+                  <span className="font-semibold text-sm inline-flex items-center gap-1.5 min-w-0">
+                    <SkyfallExecutionIcon
+                      execution={spell.execution}
+                      className="w-3.5 h-3 text-accent shrink-0"
+                    />
+                    <span className="truncate">{spell.name}</span>
+                  </span>
+                  <span className="text-[11px] font-bold text-accent shrink-0">
+                    {spell.epCost} PE
+                  </span>
                 </div>
                 <p className="text-[11px] text-muted capitalize mt-0.5">
                   {spell.type} · {spell.range} · {spell.duration}
                 </p>
-                <p className="text-xs text-muted mt-1 line-clamp-2">{spell.description}</p>
+                <p className="text-xs text-muted mt-1 line-clamp-2">
+                  {stripSkyfallInlineTokens(spell.flavor ?? spell.description)}
+                </p>
               </button>
             );
           })}
         </div>
       </div>
+      {/* Preview inline do card em telas menores (no desktop aparece na barra lateral) */}
+      {inspectedCard && (
+        <div className="lg:hidden">
+          <SkyfallFeatureCard card={inspectedCard} />
+        </div>
+      )}
     </div>
   );
 }
