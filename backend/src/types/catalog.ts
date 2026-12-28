@@ -41,6 +41,7 @@ export interface AbilityModification {
   costLabel: string; // Ex: "+1 PE", "+0 PE", "1 Catarse"
   kind: 'ADICIONA' | 'MUDA' | 'REMOVE' | 'AMPLIAR';
   amplifyThreshold?: number;
+  headerLabel?: string;
   text: string;
 }
 
@@ -263,6 +264,24 @@ export interface DeityDefinition {
 export type SpellLayer = 'truque' | 'superficial' | 'rasa' | 'profunda';
 export type SpellType = 'ofensivo' | 'controle' | 'utilitario';
 
+export interface SpellSubAbility {
+  name: string;
+  execution: ActionExecution;
+  epCost?: number;
+  descriptors: string[];
+  range?: string;
+  target?: string;
+  duration?: string;
+  trigger?: string;
+  attack?: string;
+  hit?: string;
+  miss?: string;
+  effect?: string;
+  special?: string;
+  summary: string;
+  modifications?: AbilityModification[];
+}
+
 export interface SpellDefinition {
   id: string;
   name: string;
@@ -271,13 +290,22 @@ export interface SpellDefinition {
   packId: ContentPackId;
   epCost: number;
   execution: ActionExecution;
+  executionDetail?: string;
   range: string;
   target?: string;
   duration: string;
   components: string;
+  trigger?: string;
   descriptors: string[];
+  flavor?: string;
+  attack?: string;
+  hit?: string;
+  miss?: string;
+  effect?: string;
+  special?: string;
   description: string;
   modifications?: AbilityModification[];
+  subAbilities?: SpellSubAbility[];
   recommendedAttribute?: SpellcastingAttributeKey;
 }
 

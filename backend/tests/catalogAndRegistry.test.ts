@@ -24,6 +24,22 @@ describe('Catálogo Oficial Skyfall RPG 1.0 & DataRegistry', () => {
     expect(dataRegistry.getSpells('profunda')).toHaveLength(12);
   });
 
+  it('mantém todas as 90 magias do Capítulo 4 completas, sem placeholders ou artefatos de fonte PDF', () => {
+    const allSpells = dataRegistry.getSpells();
+    expect(allSpells).toHaveLength(90);
+    for (const spell of allSpells) {
+      expect(spell.description.length).toBeGreaterThan(15);
+      expect(spell.description).not.toMatch(/Consulte o Cap/i);
+      expect(spell.description).not.toMatch(/\[\[EXEC:/);
+      expect(JSON.stringify(spell)).not.toMatch(/[A-Za-zÀ-ÖØ-öø-ÿ]-\s+[A-Za-zÀ-ÖØ-öø-ÿ]/);
+      expect(spell.effect || spell.hit).toBeTruthy();
+      for (const mod of spell.modifications ?? []) {
+        expect(mod.costLabel).not.toMatch(/^M\s+/);
+        expect(mod.text).not.toMatch(/Execução:\s*[ABRLM]\s+(?:ação|reação)/i);
+      }
+    }
+  });
+
   it('aplica restrições granulares de campanha do Mestre', () => {
     const restricted = {
       ...DEFAULT_CAMPAIGN_RESTRICTIONS,

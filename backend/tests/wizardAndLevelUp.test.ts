@@ -2,15 +2,158 @@ import { describe, expect, it } from 'vitest';
 import {
   applyLevelUp,
   buildInitialSheet,
+  evaluateWizardState,
+  getAboveLevel1BonusTrocados,
   getCreationSteps,
   getLevelUpRequirements,
   isCreationStepComplete,
   revertLastLevel,
   validateFixedAttributes,
+  validateSheet,
   type CreationWizardState,
 } from '@/engine';
 
 describe('Wizard Rules (Criação + Level-Up + Multiclasse + Trilhas)', () => {
+  it('exige herança válida do legado selecionado para concluir a etapa de Legado', () => {
+    const baseState: CreationWizardState = {
+      attributeMethod: 'fixed',
+      baseAttributes: { FOR: 3, DES: 2, CON: 2, INT: 1, SAB: 0, CAR: -1 },
+      fixedBonusAttribute: 'CON',
+    };
+
+    // Sem legado e sem herança
+    expect(isCreationStepComplete('legacy', baseState)).toBe(false);
+
+    // Legado selecionado sem herança -> incompleto e preview sem herança pré-selecionada
+    const withoutHeritage: CreationWizardState = {
+      ...baseState,
+      legacyId: 'anuro',
+    };
+    expect(isCreationStepComplete('legacy', withoutHeritage)).toBe(false);
+    const evalWithoutHeritage = evaluateWizardState(withoutHeritage);
+    expect(evalWithoutHeritage.stepStatuses.legacy).toBe(false);
+    expect(evalWithoutHeritage.preview.heritageId).toBe('');
+
+    // Herança de outro legado -> inválido
+    expect(
+      isCreationStepComplete('legacy', {
+        ...baseState,
+        legacyId: 'anuro',
+        heritageId: 'elfe-outono',
+      })
+    ).toBe(false);
+
+    // Legado + herança pertencente ao legado -> completo
+    const withHeritage: CreationWizardState = {
+      ...baseState,
+      legacyId: 'anuro',
+      heritageId: 'anuro-ranin',
+    };
+    expect(isCreationStepComplete('legacy', withHeritage)).toBe(true);
+    const evalWithHeritage = evaluateWizardState(withHeritage);
+    expect(evalWithHeritage.stepStatuses.legacy).toBe(true);
+    expect(evalWithHeritage.preview.heritageId).toBe('anuro-ranin');
+  });
+
+  it('inclui etapa 0 (setup) por padrão e etapa de progressão apenas quando targetLevel > 1', () => {
+    const baseState: CreationWizardState = {
+      attributeMethod: 'fixed',
+      baseAttributes: { FOR: 3, DES: 2, CON: 2, INT: 1, SAB: 0, CAR: -1 },
+      fixedBonusAttribute: 'CON',
+    };
+
+    const stepsLv1 = getCreationSteps({ ...baseState, classId: 'combatente' });
+    expect(stepsLv1[0]).toBe('setup');
+    expect(stepsLv1).not.toContain('progression');
+    expect(isCreationStepComplete('setup', baseState)).toBe(true);
+    expect(isCreationStepComplete('setup', { ...baseState, targetLevel: 0 })).toBe(false);
+    expect(isCreationStepComplete('setup', { ...baseState, targetLevel: 13 })).toBe(false);
+    expect(isCreationStepComplete('setup', { ...baseState, targetLevel: 5 })).toBe(true);
+
+    const stepsLv4 = getCreationSteps({
+      ...baseState,
+      targetLevel: 4,
+      classId: 'ocultista',
+    });
+    expect(stepsLv4[0]).toBe('setup');
+    expect(stepsLv4).toContain('spells');
+    expect(stepsLv4).toContain('progression');
+    expect(stepsLv4.indexOf('progression')).toBeGreaterThan(stepsLv4.indexOf('spells'));
+  });
+
+  it('valida e constrói personagem criada diretamente em nível superior (Nv. 4 com Trilha e Talento)', () => {
+    const baseLv4: CreationWizardState = {
+      targetLevel: 4,
+      name: 'Kaelen',
+      legacyId: 'elfe',
+      heritageId: 'elfe-outono',
+      backgroundId: 'cacador',
+      backgroundSkillChoices: ['natureza'],
+      classId: 'combatente',
+      fightingStyleId: 'estilo-distancia',
+      classProtectionChoices: ['DES'],
+      attributeMethod: 'fixed',
+      baseAttributes: { FOR: 2, DES: 3, CON: 2, INT: 0, SAB: 1, CAR: -1 },
+      fixedBonusAttribute: 'CON',
+    };
+
+    // Sem levelUpSelections -> TODOS os níveis (2, 3 e 4) ficam pendentes até serem preenchidos
+    const incompleteEval = evaluateWizardState(baseLv4);
+    expect(incompleteEval.steps).toContain('progression');
+    expect(incompleteEval.stepStatuses.progression).toBe(false);
+    expect(incompleteEval.canFinish).toBe(false);
+    expect(incompleteEval.progressionLevels).toHaveLength(3);
+    expect(incompleteEval.progressionLevels?.[0]?.valid).toBe(false);
+    expect(incompleteEval.progressionLevels?.[1]?.valid).toBe(false);
+    expect(incompleteEval.progressionLevels?.[2]?.valid).toBe(false);
+
+    // Preenchendo apenas níveis 2 e 3 (deixando o último nível 4 incompleto) -> ainda bloqueado
+    const partialLv4Eval = evaluateWizardState({
+      ...baseLv4,
+      levelUpSelections: [
+        { classId: 'combatente', hpGainMethod: 'fixed', chosenPathId: 'guerreiro-koi' },
+        { classId: 'combatente', hpGainMethod: 'fixed' },
+        {},
+      ],
+    });
+    expect(partialLv4Eval.progressionLevels?.[0]?.valid).toBe(true);
+    expect(partialLv4Eval.progressionLevels?.[1]?.valid).toBe(true);
+    expect(partialLv4Eval.progressionLevels?.[2]?.valid).toBe(false);
+    expect(partialLv4Eval.stepStatuses.progression).toBe(false);
+
+    // Preenchendo escolhas dos níveis 2, 3 e 4 (incluindo Aumento de Atributo em CON no nv. 4)
+    const completeLv4: CreationWizardState = {
+      ...baseLv4,
+      levelUpSelections: [
+        { classId: 'combatente', hpGainMethod: 'fixed', chosenPathId: 'guerreiro-koi' },
+        { classId: 'combatente', hpGainMethod: 'fixed' },
+        {
+          classId: 'combatente',
+          hpGainMethod: 'fixed',
+          chosenTalentId: 'combatente-aumento-atributo',
+          talentAttributeIncrease: 'CON',
+        },
+      ],
+    };
+
+    const completeEval = evaluateWizardState(completeLv4);
+    expect(completeEval.stepStatuses.progression).toBe(true);
+    expect(completeEval.canFinish).toBe(true);
+    expect(completeEval.preview.level).toBe(4);
+    expect(completeEval.preview.computed.maxEp).toBe(12);
+
+    const built = buildInitialSheet(completeLv4);
+    expect(built.level).toBe(4);
+    expect(built.classLevels).toHaveLength(4);
+    expect(built.pathIds).toEqual(['guerreiro-koi']);
+    expect(built.baseAttributes.CON).toBe(3);
+    expect(built.session.currentHp).toBe(built.computed.maxHp);
+    expect(built.session.currentEp).toBe(12);
+    expect(built.currency.trocados).toBe(20 + getAboveLevel1BonusTrocados(4));
+    expect(getAboveLevel1BonusTrocados(12)).toBe(10000);
+    expect(validateSheet(built).valid).toBe(true);
+  });
+
   it('inclui passo de Magias dinamicamente apenas para Ocultista', () => {
     const baseState: CreationWizardState = {
       attributeMethod: 'fixed',

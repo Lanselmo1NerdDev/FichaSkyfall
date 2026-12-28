@@ -57,7 +57,8 @@ export interface LevelUpSelection {
  */
 export function getLevelUpRequirements(
   sheet: SkyfallSheet,
-  chosenClassId: ClassId
+  chosenClassId: ClassId,
+  occultistTraditionOverride?: OccultistTraditionId
 ): LevelUpRequirements {
   const nextCharacterLevel = sheet.level + 1;
   const classMap = getClassLevelsMap(sheet.classLevels);
@@ -87,7 +88,7 @@ export function getLevelUpRequirements(
     (!sheet.occultistTradition || !sheet.spellcastingAttribute);
 
   if (chosenClassId === 'ocultista') {
-    const trad = sheet.occultistTradition ?? 'foco';
+    const trad = sheet.occultistTradition ?? occultistTraditionOverride ?? 'foco';
     const prev = getOccultistSpellsKnown(trad, currentClassLevel).total;
     const next = getOccultistSpellsKnown(trad, nextClassLevel).total;
     newSpellsCount = Math.max(0, next - prev);

@@ -45,17 +45,48 @@ export interface SheetSummaryPayload {
 }
 
 export type CreationStepId =
+  | 'setup'
   | 'legacy'
   | 'background'
   | 'class'
   | 'attributes'
   | 'spells'
+  | 'progression'
   | 'equipment'
   | 'details';
+
+export type CurrencyChoiceMode = 'average' | 'roll';
+
+export interface ClassEquipmentChoices {
+  combatenteSet1?: 'a' | 'b';
+  combatenteSet2?: 'a' | 'b';
+  combatenteSet2Weapons?: string[];
+  combatenteSet3?: 'a' | 'b';
+  especialistaSimpleWeapons?: string[];
+  ocultistaSimpleWeapon?: string;
+}
+
+export interface BackgroundEquipmentChoices {
+  weaponId?: string;
+  armorOrShieldId?: string;
+}
+
+export interface InitialCurrencyRollState {
+  classMode?: CurrencyChoiceMode;
+  classRolledTotal?: number;
+  classRolls?: number[];
+  backgroundMode?: CurrencyChoiceMode;
+  backgroundRolledTotal?: number;
+  backgroundRolls?: number[];
+}
+
+export type WizardLevelUpDraft = Partial<LevelUpSelection>;
 
 export interface CreationWizardState {
   campaignId?: string;
   enabledPacks?: ContentPackId[];
+  targetLevel?: number;
+  levelUpSelections?: WizardLevelUpDraft[];
   legacyId?: string;
   heritageId?: string;
   legacyTalentId?: string;
@@ -80,11 +111,34 @@ export interface CreationWizardState {
   initialSpellIds?: string[];
   initialInventory?: InventoryItem[];
   initialTrocados?: number;
+  classEquipmentChoices?: ClassEquipmentChoices;
+  backgroundEquipmentChoices?: BackgroundEquipmentChoices;
+  currencyChoices?: InitialCurrencyRollState;
   name?: string;
   pronouns?: string;
   playerName?: string;
   motivation?: string;
   presentationPhrase?: string;
+}
+
+export interface WizardProgressionLevelEvaluation {
+  characterLevel: number;
+  selection: WizardLevelUpDraft;
+  requirements: LevelUpRequirements;
+  eligibleTalents: TalentDefinition[];
+  availablePaths: Array<{
+    id: string;
+    name: string;
+    category: string;
+    summary: string;
+  }>;
+  existingPathIds: string[];
+  existingSpellIds: string[];
+  existingTrickIds: string[];
+  baseAttributesBeforeLevel: AttributeRecord;
+  effectiveConBeforeLevel: number;
+  valid: boolean;
+  issues: ValidationIssue[];
 }
 
 export interface WizardEvaluationResult {
@@ -96,6 +150,7 @@ export interface WizardEvaluationResult {
   maxVolume: number;
   usedVolume: number;
   occultistSpellsExpected: { total: number; tricks: number } | null;
+  progressionLevels?: WizardProgressionLevelEvaluation[];
   preview: SkyfallSheet;
 }
 

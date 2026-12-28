@@ -3,6 +3,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { dataRegistry } from '@/data/registry';
+import { DEITIES_FEATURED_ART } from '@/data/core/referenceArt';
 import { DEFAULT_CAMPAIGN_RESTRICTIONS } from '@/types';
 import {
   ReferenceArtViewer,
@@ -49,6 +50,12 @@ describe('Referências Visuais de Legados e Maldições', () => {
         const filePath = path.join(publicDir, art.src.replace(/^\//, ''));
         expect(fs.existsSync(filePath), `Arquivo ausente: ${art.src}`).toBe(true);
       }
+    }
+
+    expect(DEITIES_FEATURED_ART.length).toBeGreaterThan(0);
+    for (const art of DEITIES_FEATURED_ART) {
+      const filePath = path.join(publicDir, art.src.replace(/^\//, ''));
+      expect(fs.existsSync(filePath), `Arquivo ausente: ${art.src}`).toBe(true);
     }
   });
 
