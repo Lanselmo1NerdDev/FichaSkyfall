@@ -59,7 +59,7 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Ranin',
         description: 'Corpo pequeno e ágil. Tamanho Pequeno, escalada 9 m, resistência a VENENOSO e Produzir Soro (1 PE).',
         sizeOverride: 'Pequeno',
-        specialMovements: { escalada: 9, natacao: 9 },
+        specialMovements: { escalada: 9 },
         traits: [
           {
             id: 'anuro-ranin-soro',
@@ -86,8 +86,19 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Bolota Devastadora',
         sourceType: 'legacy',
         sourceId: 'anuro',
-        description: 'Enquanto inflado, usa Esfera Anuri da Destruição (1 PE): sem ataques de oportunidade e ataque livre ao passar por inimigos.',
+        description:
+          'Ação (1 PE, enquanto inflado): usa Esfera Anuri da Destruição — sem ataques de oportunidade e pode realizar um ataque corpo a corpo ao passar por inimigos.',
         requirements: [[{ type: 'heritage', heritageId: 'anuro-bufonin' }]],
+        ability: {
+          id: 'anuro-bolota-devastadora',
+          name: 'Esfera Anuri da Destruição',
+          execution: 'acao',
+          epCost: 1,
+          descriptors: ['ANURO'],
+          duration: 'Até o fim do turno',
+          summary:
+            'Enquanto inflado, seu movimento não provoca ataques de oportunidade e você pode realizar um ataque corpo a corpo ao passar por inimigos.',
+        },
       },
       {
         id: 'anuro-derme-catalisadora',
@@ -102,7 +113,7 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Deslocamento Perigoso',
         sourceType: 'legacy',
         sourceId: 'anuro',
-        description: '+3 m de deslocamento; ataques durante deslocamento especial causam +1d8 de dano.',
+        description: '+3 m de deslocamento (terrestre, natação e escalada); próximo ataque (arma ou magia) durante deslocamento especial causa +1d8 de dano.',
         sheetBonuses: [
           {
             source: { type: 'talent', id: 'anuro-deslocamento-perigoso', label: 'Deslocamento Perigoso' },
@@ -116,7 +127,18 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Linguada Mortal',
         sourceType: 'legacy',
         sourceId: 'anuro',
-        description: '+2 PE nas ações de Língua Versátil para fazer um ataque secundário com a língua (1×/turno).',
+        description:
+          'Ação Livre (+2 PE nas ações de Língua Versátil, 1×/turno): saca e realiza um ataque secundário com uma arma LEVE que não esteja equipada.',
+        ability: {
+          id: 'anuro-linguada-mortal',
+          name: 'Linguada Mortal',
+          execution: 'acao_livre',
+          epCost: 2,
+          descriptors: ['ANURO', 'ATAQUE'],
+          duration: 'Instantânea',
+          summary:
+            'Ao usar uma ação de Língua Versátil (1×/turno), gasta +2 PE para realizar um ataque secundário com uma arma LEVE não equipada da sua mochila.',
+        },
       },
       {
         id: 'anuro-soro-restaurador',
@@ -155,8 +177,9 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'draco-armas-draconicas',
         name: 'Armas Dracônicas',
         execution: 'passiva',
-        descriptors: ['DRACO'],
-        summary: 'Pode usar garras, presas ou cauda como armas naturais.',
+        descriptors: ['DRACO', 'LEVE'],
+        summary:
+          'Armas naturais LEVES (1d6; Garras Cortante, Presas Perfurante ou Cauda Contundente). Sempre proficiente; usa FOR ou DES à escolha e recebe Ataque Poderoso.',
       },
     ],
     heritages: [
@@ -164,8 +187,30 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'draco-azuis',
         legacyId: 'draco',
         name: 'Escamas Azuis (Fofuxa)',
-        description: 'Resistência a dano ELÉTRICO e sopro elétrico que movimenta alvos.',
-        traits: [],
+        description:
+          'Resistência a ELÉTRICO, aprende 1 truque mágico (Arcanum de Fofuxa) e libera modificação Sangue Elétrico (+1 PE) em Sopro Dracônico.',
+        traits: [
+          {
+            id: 'draco-azuis-sangue-eletrico',
+            name: 'Sangue Elétrico',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Resistência a dano ELÉTRICO. Libera a modificação +1 PE em Sopro Dracônico (1×/uso): +1d6 de dano ELÉTRICO (3d6 total) e pode movimentar uma criatura afetada para outro ponto dentro do alcance da habilidade.',
+          },
+          {
+            id: 'draco-azuis-arcanum-fofuxa',
+            name: 'Arcanum de Fofuxa',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Você tem o sangue mágico como o da Dragonesa Azul Fofuxa. Escolha e aprenda um truque mágico.',
+          },
+        ],
+        trickChoices: {
+          label: 'Arcanum de Fofuxa — Truque Mágico',
+          pick: 1,
+        },
         sheetBonuses: [
           {
             source: { type: 'heritage', id: 'draco-azuis', label: 'Sangue Elétrico (Draco)' },
@@ -178,12 +223,35 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'draco-pretas',
         legacyId: 'draco',
         name: 'Escamas Pretas (Brunhil)',
-        description: 'Resistência a dano NECRÓTICO e sopro necrótico; não precisa respirar.',
-        traits: [],
+        description:
+          'Resistência a NECRÓTICO e ESPECIAL; não precisa respirar, beber ou comer; modificação Sangue Necrótico (+1 PE) em Sopro Dracônico.',
+        traits: [
+          {
+            id: 'draco-pretas-sangue-necrotico',
+            name: 'Sangue Necrótico',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Resistência a dano NECRÓTICO. Libera a modificação +1 PE em Sopro Dracônico (1×/uso): Acerto causa +1d6 de dano NECRÓTICO (3d6 total) e deixa uma criatura alvo Envenenada até o começo do seu próximo turno.',
+          },
+          {
+            id: 'draco-pretas-arcanum-brunhil',
+            name: 'Arcanum de Brunhil',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Você não precisa respirar, beber água ou comer. Além disso, possui resistência contra dano do tipo ESPECIAL.',
+          },
+        ],
         sheetBonuses: [
           {
             source: { type: 'heritage', id: 'draco-pretas', label: 'Sangue Necrótico (Draco)' },
             target: { type: 'DamageResistance', damageType: 'Necrótico' },
+            modifier: { type: 'Fixed', value: 1 },
+          },
+          {
+            source: { type: 'heritage', id: 'draco-pretas', label: 'Arcanum de Brunhil (Draco)' },
+            target: { type: 'DamageResistance', damageType: 'Especial' },
             modifier: { type: 'Fixed', value: 1 },
           },
         ],
@@ -192,8 +260,31 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'draco-brancas',
         legacyId: 'draco',
         name: 'Escamas Brancas (Khulan)',
-        description: 'Resistência a dano GÉLIDO e proficiência em perícias do Arcanum de Khulan.',
-        traits: [],
+        description:
+          'Resistência a GÉLIDO, proficiência em 2 perícias do Arcanum de Khulan e modificação Sangue Frio (+1 PE) em Sopro Dracônico.',
+        traits: [
+          {
+            id: 'draco-brancas-sangue-frio',
+            name: 'Sangue Frio',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Resistência a dano GÉLIDO. Libera a modificação +1 PE em Sopro Dracônico (1×/uso): Acerto causa +1d6 de dano GÉLIDO (3d6 total) e deixa uma criatura alvo Desprotegida (DES) contra o próximo ATAQUE.',
+          },
+          {
+            id: 'draco-brancas-arcanum-khulan',
+            name: 'Arcanum de Khulan',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Escolha duas perícias dentre Arcanismo, Cultura, Doutrinas e Diplomacia. Você recebe proficiência nessas duas perícias.',
+          },
+        ],
+        skillChoices: {
+          label: 'Arcanum de Khulan — Perícias',
+          pick: 2,
+          from: ['arcanismo', 'cultura', 'doutrinas', 'diplomacia'],
+        },
         sheetBonuses: [
           {
             source: { type: 'heritage', id: 'draco-brancas', label: 'Sangue Frio (Draco)' },
@@ -206,8 +297,25 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'draco-verdes',
         legacyId: 'draco',
         name: 'Escamas Verdes (Dom Guilherme)',
-        description: 'Resistência a dano ÁCIDO e ignora terreno difícil natural.',
-        traits: [],
+        description:
+          'Resistência a ÁCIDO, ignora terreno difícil (Arcanum de Dom Guilherme) e modificação Sangue Ácido (+1 PE) em Sopro Dracônico.',
+        traits: [
+          {
+            id: 'draco-verdes-sangue-acido',
+            name: 'Sangue Ácido',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Resistência a dano ÁCIDO. Libera a modificação +1 PE em Sopro Dracônico (1×/uso): Acerto causa +1d6 de dano ÁCIDO (3d6 total) e deixa uma criatura alvo Desprotegida (CON) até o começo do seu próximo turno.',
+          },
+          {
+            id: 'draco-verdes-arcanum-dom-guilherme',
+            name: 'Arcanum de Dom Guilherme',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary: 'Você ignora terreno difícil.',
+          },
+        ],
         sheetBonuses: [
           {
             source: { type: 'heritage', id: 'draco-verdes', label: 'Sangue Ácido (Draco)' },
@@ -220,8 +328,36 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'draco-vermelhas',
         legacyId: 'draco',
         name: 'Escamas Vermelhas (Talyiesin)',
-        description: 'Resistência a dano ÍGNEO e proficiência em Intimidação/Diplomacia.',
-        traits: [],
+        description:
+          'Resistência a ÍGNEO, proficiência em 2 armas marciais (ou 1 arma regional se já proficiente em marciais) e modificação Sangue Ígneo (+1 PE) em Sopro Dracônico.',
+        traits: [
+          {
+            id: 'draco-vermelhas-sangue-igneo',
+            name: 'Sangue Ígneo',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Resistência a dano ÍGNEO. Libera a modificação +1 PE em Sopro Dracônico (1×/uso): Acerto causa +1d6 de dano ÍGNEO (3d6 total) e deixa uma criatura alvo Em Chamas.',
+          },
+          {
+            id: 'draco-vermelhas-arcanum-talyiesin',
+            name: 'Arcanum de Talyiesin',
+            execution: 'passiva',
+            descriptors: ['DRACO'],
+            summary:
+              'Você recebe proficiência em duas armas marciais à sua escolha. Se já for proficiente com armas marciais, recebe proficiência em uma arma regional em vez disso.',
+          },
+        ],
+        weaponProficiencyChoices: {
+          label: 'Arcanum de Talyiesin — Proficiência em Armas',
+          category: 'arma_marcial',
+          pick: 2,
+          fallbackIfProficientInCategory: {
+            proficiencyLabel: 'Armas Marciais',
+            category: 'arma_regional',
+            pick: 1,
+          },
+        },
         sheetBonuses: [
           {
             source: { type: 'heritage', id: 'draco-vermelhas', label: 'Sangue Ígneo (Draco)' },
@@ -237,11 +373,17 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Escamas Protetoras',
         sourceType: 'legacy',
         sourceId: 'draco',
-        description: 'Concede +1 de Redução de Dano natural.',
+        description:
+          'Escamas dracônicas são conhecidas por sua alta resistência. Você recebe +2 de redução de dano e resistência a dano ENERGÉTICO.',
         sheetBonuses: [
           {
             source: { type: 'talent', id: 'draco-escamas-protetoras', label: 'Escamas Protetoras' },
             target: { type: 'DamageReduction' },
+            modifier: { type: 'Fixed', value: 2 },
+          },
+          {
+            source: { type: 'talent', id: 'draco-escamas-protetoras', label: 'Escamas Protetoras' },
+            target: { type: 'DamageResistance', damageType: 'Energético' },
             modifier: { type: 'Fixed', value: 1 },
           },
         ],
@@ -251,21 +393,50 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Frenesi Dracônico',
         sourceType: 'legacy',
         sourceId: 'draco',
-        description: 'Armas naturais aprimoradas e ataque bônus adicional em frenesi.',
+        description:
+          'Ação Livre (+2 PE [ADICIONA] em ataques com o descritor ARMA): depois do ataque, realiza um Ataque Corpo a Corpo com suas Armas Dracônicas como ação livre causando dano do tipo da sua herança.',
+        ability: {
+          id: 'draco-frenesi',
+          name: 'Frenesi Dracônico',
+          execution: 'acao_livre',
+          epCost: 2,
+          descriptors: ['DRACO', 'ATAQUE'],
+          duration: 'Instantânea',
+          summary:
+            'Seus ATAQUES com o descritor ARMA recebem +2 PE [ADICIONA]: depois do seu ataque, realiza um Ataque Corpo a Corpo com suas Armas Dracônicas como ação livre causando dano do tipo da sua herança.',
+        },
       },
       {
         id: 'draco-presenca',
         name: 'Presença Dracônica',
         sourceType: 'legacy',
         sourceId: 'draco',
-        description: 'Ao jogar iniciativa, ataque mágico vs CAR em 9 m que deixa inimigos Amedrontados.',
+        description:
+          'A energia vital de um Dragão corre em suas veias e você aprendeu a manifestar isso para aterrorizar seus inimigos. Você pode usar a habilidade “Impor Presença Dracônica”.',
+        ability: {
+          id: 'draco-presenca',
+          name: 'Impor Presença Dracônica',
+          execution: 'reacao',
+          epCost: 1,
+          descriptors: ['DRACO', 'ATAQUE', 'MÁGICO', 'MEDO'],
+          range: '9 m (6 q)',
+          target: 'criaturas à sua escolha',
+          duration: 'Instantânea',
+          trigger: 'você joga iniciativa',
+          attack: 'mágico vs CAR',
+          hit: 'o alvo fica Amedrontado até o final do seu primeiro turno.',
+          special: 'você é considerado proficiente nesse ataque.',
+          summary:
+            'Reação (1 PE, gatilho: você joga iniciativa) · Alcance 9 m (6 q) · Alvo: criaturas à sua escolha · Ataque: mágico vs CAR (proficiente). Acerto: o alvo fica Amedrontado até o final do seu primeiro turno.',
+        },
       },
       {
         id: 'draco-sopro-aprimorado',
         name: 'Sopro Dracônico Aprimorado',
         sourceType: 'legacy',
         sourceId: 'draco',
-        description: 'Aumenta área (esfera 3 m ou linha 9 m) e dano do Sopro Dracônico.',
+        description:
+          'O dado de dano de Sopro Dracônico muda para d8. Além disso, recebe as modificações +0 PE [MUDA]: Alcance 9 m (6 q) / Esfera de 3 m (2 q) de raio, ou Linha de 9 m (6 q) de comprimento.',
       },
     ],
   },
@@ -299,43 +470,117 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         summary: 'Precisa de apenas 4 horas de descanso para um Descanso Longo.',
       },
     ],
+    skillChoices: {
+      label: 'Adaptável (Elfe) — 2 Perícias',
+      pick: 2,
+    },
     heritages: [
       {
         id: 'elfe-verao',
         legacyId: 'elfe',
         name: 'Corte do Verão',
-        description: 'Burocratas arcanos: aprende 1 truque mágico e 1 magia de camada superficial.',
+        description:
+          'Procedimento Arcano: aprende 1 truque mágico e 1 magia de camada superficial (sem penalidade arcana de armadura/escudo).',
         traits: [
           {
             id: 'elfe-verao-proc',
             name: 'Procedimento Arcano',
             execution: 'passiva',
             descriptors: ['ELFE'],
-            summary: 'Aprende 1 truque mágico e 1 magia de camada superficial (gasta PE normalmente).',
+            summary:
+              'Você aprende um truque mágico à sua escolha. Além disso, aprende e pode conjurar uma magia de camada superficial (gastando PE normalmente; sem penalidade de armaduras ou escudos por ser magia do legado).',
           },
         ],
+        trickChoices: {
+          label: 'Procedimento Arcano — Truque Mágico',
+          pick: 1,
+        },
+        spellChoices: {
+          label: 'Procedimento Arcano — Magia Superficial',
+          layer: 'superficial',
+          pick: 1,
+        },
       },
       {
         id: 'elfe-outono',
         legacyId: 'elfe',
         name: 'Corte do Outono',
-        description: 'Guardiões oceânicos: respira na água, natação 9 m e recebe equipamento de nácar.',
+        description:
+          'Conexão Marítima (respira na água, natação 9 m, sem desvantagem subaquática) e Presente Oceânico (equipamento de nácar).',
         specialMovements: { natacao: 9 },
-        traits: [],
+        traits: [
+          {
+            id: 'elfe-outono-conexao-maritima',
+            name: 'Conexão Marítima',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Você pode respirar na terra e na água. Além disso, tem deslocamento de natação de 9 m (6 q) e não recebe desvantagem para atacar debaixo da água.',
+          },
+          {
+            id: 'elfe-outono-presente-oceanico',
+            name: 'Presente Oceânico',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Recebe 1 arma simples de nácar (ou 1 arma marcial, se proficiente em armas marciais). No 5º nível recebe 1 armadura adicional de nácar; no 9º nível recebe 1 arma adicional qualquer de nácar. Ao iniciar um Arco de Aventura, pode trocar esses equipamentos gratuitamente por outros da mesma categoria. (Nácar: armas causam dano como MÁGICAS; armaduras e escudos não impõem penalidade arcana.)',
+          },
+        ],
       },
       {
         id: 'elfe-inverno',
         legacyId: 'elfe',
         name: 'Corte do Inverno',
-        description: 'Treinamento marcial: escolhe 1 Estilo de Combate e proficiência em 2 armas marciais (ou 1 regional).',
-        traits: [],
+        description:
+          'Estilo Marcial: aprende 1 Estilo de Combate do Combatente (acumula com o da classe) e proficiência em 2 armas marciais (ou 1 arma regional se já proficiente em marciais).',
+        traits: [
+          {
+            id: 'elfe-inverno-estilo-marcial',
+            name: 'Estilo Marcial',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Escolha um Estilo de Combate da classe Combatente. Você aprende aquele estilo (se for Combatente, acumula dois estilos diferentes). Além disso, recebe proficiência em duas armas marciais à sua escolha (ou em uma arma regional se já for proficiente com armas marciais).',
+          },
+        ],
+        fightingStyleChoice: {
+          label: 'Estilo Marcial — Estilo de Combate',
+        },
+        weaponProficiencyChoices: {
+          label: 'Estilo Marcial — Proficiência em Armas',
+          category: 'arma_marcial',
+          pick: 2,
+          fallbackIfProficientInCategory: {
+            proficiencyLabel: 'Armas Marciais',
+            category: 'arma_regional',
+            pick: 1,
+          },
+        },
       },
       {
         id: 'elfe-primavera',
         legacyId: 'elfe',
         name: 'Corte da Primavera',
-        description: 'Pele de Casca (+1 em todas as Proteções físicas) e resistência a dano ESPECIAL ambiental.',
-        traits: [],
+        description:
+          'Pele de Casca (+1 nas Proteções físicas) e Conexão com o Ambiente (resistência a dano ESPECIAL relativo ao ambiente).',
+        traits: [
+          {
+            id: 'elfe-primavera-pele-de-casca',
+            name: 'Pele de Casca',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Você se conecta com uma das árvores ancestrais de Sarfo e sua pele fica dura como casca de árvore. Você recebe +1 nas suas Proteções físicas.',
+          },
+          {
+            id: 'elfe-primavera-conexao-ambiente',
+            name: 'Conexão com o Ambiente',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Você sabe resistir aos percalços do caminho. Você tem resistência a dano do tipo ESPECIAL (relativo ao ambiente).',
+          },
+        ],
         sheetBonuses: [
           {
             source: { type: 'heritage', id: 'elfe-primavera', label: 'Pele de Casca (Corte da Primavera)' },
@@ -348,9 +593,44 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         id: 'elfe-sem-corte',
         legacyId: 'elfe',
         name: 'Sem-Corte',
-        description: 'Graça Titânica (+1,5 m de deslocamento), 2 Aptidões e proficiência em 1 arma regional ou armaduras leves.',
+        description:
+          'Graça Titânica (+1,5 m de deslocamento e vantagem em testes para manter o equilíbrio) e Treinamento do Povo Comum (2 Aptidões + proficiência em 1 arma regional ou armaduras leves).',
         displacementBonus: 1.5,
-        traits: [],
+        traits: [
+          {
+            id: 'elfe-sem-corte-graca-titanica',
+            name: 'Graça Titânica',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Seu deslocamento é aumentado em +1,5 m (1 q). Além disso, você tem vantagem em testes para manter o equilíbrio.',
+          },
+          {
+            id: 'elfe-sem-corte-treinamento',
+            name: 'Treinamento do Povo Comum',
+            execution: 'passiva',
+            descriptors: ['ELFE'],
+            summary:
+              'Escolha duas Aptidões e torne-se proficiente nelas. Além disso, você pode ser proficiente em uma arma regional ou em armaduras leves (à sua escolha).',
+          },
+        ],
+        aptitudeChoices: {
+          label: 'Treinamento do Povo Comum — Aptidões',
+          pick: 2,
+        },
+        proficiencyChoice: {
+          label: 'Treinamento do Povo Comum — Proficiência',
+          fixedOption: {
+            id: 'armaduras-leves',
+            label: 'Armaduras Leves',
+            proficiency: 'Armaduras Leves',
+          },
+          weaponOption: {
+            label: '1 Arma Regional',
+            category: 'arma_regional',
+            pick: 1,
+          },
+        },
       },
     ],
     talents: [
@@ -359,7 +639,8 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Deslocamento Titânico',
         sourceType: 'legacy',
         sourceId: 'elfe',
-        description: '+3 m de deslocamento; sem desvantagem ou concentração por movimento.',
+        description:
+          'Você aumenta o seu deslocamento em +3 m (2 q). Além disso, você não tem desvantagem em ATAQUES em decorrência de movimento e não precisa realizar testes de concentração para manter magias nessas situações.',
         sheetBonuses: [
           {
             source: { type: 'talent', id: 'elfe-deslocamento-titanico', label: 'Deslocamento Titânico' },
@@ -373,7 +654,8 @@ const RAW_CORE_LEGACIES: readonly LegacyDefinition[] = [
         name: 'Eu Tenho ume Parente',
         sourceType: 'legacy',
         sourceId: 'elfe',
-        description: 'Vantagem em testes sociais/desafio/exploração em cidades (usos = proficiência).',
+        description:
+          'Sempre há ume parente pronte para te ajudar quando você chega em uma cidade. Durante cenas de interação social, desafio ou exploração, você pode escolher ter vantagem em testes graças a essa pessoa famosa. A quantidade de testes que recebem vantagem é igual ao seu bônus de proficiência.',
       },
       {
         id: 'elfe-persistencia',

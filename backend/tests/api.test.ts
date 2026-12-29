@@ -18,6 +18,7 @@ async function postJson<T>(path: string, body: unknown): Promise<{ status: numbe
 const VALID_WIZARD_STATE: CreationWizardState = {
   name: 'Marina Vitz',
   legacyId: 'elfe',
+  legacySkillChoices: ['arcanismo', 'cultura'],
   heritageId: 'elfe-outono',
   backgroundId: 'cacador',
   backgroundSkillChoices: ['natureza'],

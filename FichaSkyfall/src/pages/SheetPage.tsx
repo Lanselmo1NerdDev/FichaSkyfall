@@ -19,23 +19,35 @@ import {
 import type { CustomEffectTemplate, SkyfallSheet } from '@/types';
 import {
   activateEffectOnSheet,
+  applySpecEffectToTargetSheet,
+  buildActiveEffectFromSpec,
   buildEffectSpecFromCustomTemplate,
   clearAllActiveEffects,
+  consumeBonusDamageOnSheet,
   dataRegistry,
   deactivateEffectOnSheet,
   deactivateEffectsByIdsOnSheet,
   getSheetColorScheme,
+  getUnlockedAreaShapeChoices,
   isValidSheetColorScheme,
   resolveActivationOptions,
+  resolveCombinedRollForSheet,
+  resolveInstantAttackForSheet,
+  spendActivationCostOnSheet,
   type CatalogActiveEffectSpec,
   type ResolvedActivationOption,
+  type RollQueryContext,
+  type SecondaryWeaponCandidate,
   type SheetColorSchemeId,
 } from '@/data';
 import {
+  applyEffectToCloudCampaignSheet,
+  fetchCampaignAllyTargets,
   fetchCloudSheetById,
   isSupabaseConfigured,
   rulesApi,
   upsertCloudSheet,
+  type CampaignAllyTarget,
 } from '@/services';
 import {
   pingRoll20Extension,
@@ -45,13 +57,17 @@ import {
   syncSheetVitalsToRoll20,
 } from '@/roll20';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useDiceStore } from '@/store/useDiceStore';
 import { useRoll20Store } from '@/store/useRoll20Store';
 import { useSheetsStore } from '@/store/useSheetsStore';
 import { AttributesProtectionsGrid } from '@/components/sheet/AttributesProtectionsGrid';
 import { VitalsAndTrackers } from '@/components/sheet/VitalsAndTrackers';
 import { SheetTabs } from '@/components/sheet/SheetTabs';
 import { ActiveEffectsModal } from '@/components/sheet/ActiveEffectsModal';
-import { ActivationOptionsModal } from '@/components/sheet/ActivationOptionsModal';
+import {
+  ActivationOptionsModal,
+  type ActivationTargetChoice,
+} from '@/components/sheet/ActivationOptionsModal';
 import { RestModal } from '@/components/sheet/RestModal';
 import { EditOverridesDrawer } from '@/components/sheet/EditOverridesDrawer';
 import { PdfExportModal } from '@/components/sheet/PdfExportModal';
@@ -72,7 +88,9 @@ import {
 export function SheetPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuthStore();
+  const { roll, advantageMode } = useDiceStore();
   const {
+    listSheets,
     getSheet,
     saveSheet,
     setSheetColorScheme,
@@ -111,6 +129,10 @@ export function SheetPage() {
     options: ResolvedActivationOption[];
     spendEp: boolean;
   } | null>(null);
+  const [cloudCampaignAllies, setCloudCampaignAllies] = useState<
+    CampaignAllyTarget[]
+  >([]);
+  const [loadingCampaignAllies, setLoadingCampaignAllies] = useState(false);
   const [effectToast, setEffectToast] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncSavedToast, setSyncSavedToast] = useState(false);
@@ -154,6 +176,65 @@ export function SheetPage() {
 
   const sheet = localSheet ?? remoteState?.sheet;
   const isRemoteMasterView = Boolean(!localSheet && remoteState);
+
+  // Carrega colegas de campanha na nuvem sempre que a ficha estiver vinculada a uma campanha
+  const activeCampaignId = sheet?.campaignId;
+  useEffect(() => {
+    if (!activeCampaignId || !user || !isSupabaseConfigured()) {
+      setCloudCampaignAllies([]);
+      setLoadingCampaignAllies(false);
+      return;
+    }
+    let active = true;
+    setLoadingCampaignAllies(true);
+    fetchCampaignAllyTargets(activeCampaignId)
+      .then((list) => {
+        if (active) setCloudCampaignAllies(list);
+      })
+      .catch(() => {
+        if (active) setCloudCampaignAllies([]);
+      })
+      .finally(() => {
+        if (active) setLoadingCampaignAllies(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeCampaignId, user, pendingActivation?.spec.sourceId]);
+
+  const campaignAllies: CampaignAllyTarget[] = (() => {
+    if (!sheet?.campaignId) return [];
+    const map = new Map<string, CampaignAllyTarget>();
+    for (const cloudAlly of cloudCampaignAllies) {
+      if (cloudAlly.sheetId === sheet.id) continue;
+      map.set(cloudAlly.sheetId, cloudAlly);
+    }
+    for (const loc of listSheets()) {
+      if (loc.id === sheet.id || loc.campaignId !== sheet.campaignId) continue;
+      const locLegacy = dataRegistry.getLegacyById(loc.legacyId)?.name ?? '—';
+      const locClasses = (
+        Object.entries(loc.computed.classLevelsMap) as Array<[string, number]>
+      )
+        .filter(([, lvl]) => lvl > 0)
+        .map(([cid, lvl]) => `${cid.charAt(0).toUpperCase() + cid.slice(1)} ${lvl}`)
+        .join(' / ');
+      map.set(loc.id, {
+        sheetId: loc.id,
+        name: loc.name,
+        level: loc.level,
+        legacyName: locLegacy,
+        classLabel: locClasses || '—',
+        playerName: loc.playerName,
+        hpCurrent: loc.session.currentHp,
+        hpMax: loc.computed.maxHp,
+        activeConditionIds: [...(loc.session.activeConditionIds ?? [])],
+        source: 'local',
+      });
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, 'pt-BR')
+    );
+  })();
   const activeColorScheme: SheetColorSchemeId = isValidSheetColorScheme(
     sheet?.colorScheme
   )
@@ -457,49 +538,403 @@ export function SheetPage() {
     }, 3000);
   };
 
-  const executeActivateSpec = (
+  const rollHealFormula = async (
+    label: string,
+    formula: string
+  ): Promise<number> => {
+    const match = formula.replace(/\s+/g, '').match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+    if (!match) return 0;
+    const diceCount = Math.max(1, Number.parseInt(match[1]!, 10));
+    const diceSides = Math.max(2, Number.parseInt(match[2]!, 10));
+    const modifier = match[3] ? Number.parseInt(match[3], 10) : 0;
+    try {
+      const res = await roll({
+        label: `${label} (Cura ${formula})`,
+        kind: 'custom',
+        diceCount,
+        diceSides,
+        modifier,
+      });
+      return Math.max(0, res.total);
+    } catch {
+      let sum = modifier;
+      for (let i = 0; i < diceCount; i += 1) {
+        sum += Math.floor(Math.random() * diceSides) + 1;
+      }
+      return Math.max(0, sum);
+    }
+  };
+
+  const sendCardToRoll20IfConnected = (spec: CatalogActiveEffectSpec) => {
+    if (!isRoll20Connected || !spec.sourceId) return;
+    if (spec.sourceKind === 'spell') {
+      const spellDef = dataRegistry.getSpellById(spec.sourceId);
+      if (spellDef) {
+        sendSpellCardToRoll20(sheet.id, sheet.name, spellDef, {
+          whisper: roll20Whisper,
+          targetTabId: roll20Status.activeTabId,
+        });
+      }
+    } else {
+      const matchedAbility = sheet.customAbilities.find(
+        (a) => a.id === spec.sourceId
+      );
+      if (matchedAbility) {
+        sendAbilityCardToRoll20(sheet.id, sheet.name, matchedAbility, {
+          whisper: roll20Whisper,
+          targetTabId: roll20Status.activeTabId,
+        });
+      }
+    }
+  };
+
+  const applyTargetedActivation = async (
+    spec: CatalogActiveEffectSpec,
+    target: ActivationTargetChoice,
+    options?: { spendEp?: boolean }
+  ): Promise<void> => {
+    const spent = spendActivationCostOnSheet(sheet, spec, options);
+    if (!spent.ok) {
+      setActionError(spent.error ?? 'Não foi possível ativar a habilidade.');
+      return;
+    }
+
+    setActionError(null);
+    let rolledHealAmount: number | undefined;
+    if (spec.healDiceFormula) {
+      const targetSuffix =
+        target.kind === 'ally'
+          ? ` → ${target.ally.name}`
+          : target.kind === 'self'
+            ? ` → ${sheet.name}`
+            : '';
+      rolledHealAmount = await rollHealFormula(
+        `${spec.name}${targetSuffix}`,
+        spec.healDiceFormula
+      );
+    }
+
+    sendCardToRoll20IfConnected(spec);
+
+    if (target.kind === 'self') {
+      const applied = applySpecEffectToTargetSheet(spent.sheet, spec, {
+        casterSheet: spent.sheet,
+        epCostPaid: spent.epSpent,
+        rolledHealAmount,
+      });
+      await handlePersist(applied.sheet);
+
+      const parts: string[] = [];
+      if (spent.epSpent > 0) parts.push(`-${spent.epSpent} PE`);
+      if (applied.instantSummary) parts.push(applied.instantSummary);
+      const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+      showEffectNotification(
+        applied.addedEffect
+          ? `✨ ${spec.name} ativado em ${sheet.name}${suffix}`
+          : `✨ ${spec.name} aplicado em ${sheet.name}${suffix}`
+      );
+      return;
+    }
+
+    // Alvo externo ou aliado: salva apenas o gasto de PE do conjurador (não altera PV/condições/efeitos dele)
+    await handlePersist(spent.sheet);
+
+    if (target.kind === 'external') {
+      const parts: string[] = [];
+      if (spent.epSpent > 0) parts.push(`-${spent.epSpent} PE`);
+      if (typeof rolledHealAmount === 'number' && rolledHealAmount > 0) {
+        parts.push(`Cura rolada: ${rolledHealAmount} PV`);
+      }
+      const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+      showEffectNotification(`✨ ${spec.name} usado em outro alvo${suffix}`);
+      return;
+    }
+
+    // Alvo aliado da campanha: aplica na ficha local (se existir) e/ou na nuvem
+    const ally = target.ally;
+    const localAlly = getSheet(ally.sheetId);
+    const parts: string[] = [];
+    if (spent.epSpent > 0) parts.push(`-${spent.epSpent} PE`);
+
+    try {
+      if (localAlly) {
+        const appliedAlly = applySpecEffectToTargetSheet(localAlly, spec, {
+          casterSheet: spent.sheet,
+          epCostPaid: 0,
+          rolledHealAmount,
+          casterName: sheet.name,
+        });
+        const savedAlly = await saveSheet(appliedAlly.sheet);
+        if (user && isSupabaseConfigured() && (savedAlly.campaignId || cloudSyncedIds[savedAlly.id])) {
+          void syncSheetToCloud(savedAlly.id).catch(() => {});
+        }
+        if (appliedAlly.instantSummary) parts.push(appliedAlly.instantSummary);
+      } else if (sheet.campaignId && user && isSupabaseConfigured()) {
+        const addedEffect = spec.instantOnly
+          ? undefined
+          : buildActiveEffectFromSpec(spent.sheet, spec, 0, sheet.name);
+        let tempHp = spec.tempHpGranted ?? 0;
+        if (spec.tempHpFromClassLevel) {
+          const classLvl =
+            spent.sheet.computed.classLevelsMap[spec.tempHpFromClassLevel] ??
+            spent.sheet.level;
+          tempHp = Math.max(tempHp, classLvl);
+        }
+        const tempEp = spec.tempEpFromProficiency
+          ? spent.sheet.computed.proficiencyBonus
+          : 0;
+
+        await applyEffectToCloudCampaignSheet({
+          campaignId: sheet.campaignId,
+          targetSheetId: ally.sheetId,
+          effect: addedEffect,
+          healHp: rolledHealAmount ?? 0,
+          tempHp,
+          tempEp,
+          removeConditionIds: spec.removeConditionIds ?? [],
+        });
+
+        if (typeof rolledHealAmount === 'number' && rolledHealAmount > 0) {
+          parts.push(`+${rolledHealAmount} PV curados`);
+        }
+        if (spec.removeConditionIds && spec.removeConditionIds.length > 0) {
+          const removedSet = new Set(spec.removeConditionIds);
+          const matchedNames = ally.activeConditionIds
+            .filter((cid) => removedSet.has(cid))
+            .map((cid) => dataRegistry.getConditionById(cid)?.name ?? cid);
+          if (matchedNames.length > 0) {
+            parts.push(`${matchedNames.join(', ')} removido`);
+          }
+        }
+        if (tempHp > 0) parts.push(`+${tempHp} PV temp`);
+        if (tempEp > 0) parts.push(`+${tempEp} PE temp`);
+
+        // Atualiza cache local dos aliados da campanha
+        setCloudCampaignAllies((prev) =>
+          prev.map((a) => {
+            if (a.sheetId !== ally.sheetId) return a;
+            const rmSet = new Set(spec.removeConditionIds ?? []);
+            const nextHp =
+              rolledHealAmount && rolledHealAmount > 0
+                ? a.hpMax > 0
+                  ? Math.min(a.hpMax, a.hpCurrent + rolledHealAmount)
+                  : a.hpCurrent + rolledHealAmount
+                : a.hpCurrent;
+            return {
+              ...a,
+              hpCurrent: nextHp,
+              activeConditionIds: a.activeConditionIds.filter(
+                (cid) => !rmSet.has(cid)
+              ),
+            };
+          })
+        );
+      }
+
+      const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+      showEffectNotification(`✨ ${spec.name} aplicado em ${ally.name}${suffix}`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? `PE gasto, mas não foi possível atualizar a ficha de ${ally.name}: ${err.message}`
+          : `PE gasto, mas não foi possível atualizar a ficha de ${ally.name}.`
+      );
+    }
+  };
+
+  const executeInstantAttackSpec = (
     spec: CatalogActiveEffectSpec,
     options?: { spendEp?: boolean }
   ): { ok: boolean; error?: string } => {
-    const res = activateEffectOnSheet(sheet, spec, options);
-    if (!res.ok) {
-      setActionError(res.error ?? 'Não foi possível ativar a habilidade.');
-      return { ok: false, error: res.error };
+    const resolved = resolveInstantAttackForSheet(sheet, spec);
+    if (!resolved) return { ok: false, error: 'Ataque inválido.' };
+
+    const spent = spendActivationCostOnSheet(sheet, spec, options);
+    if (!spent.ok) {
+      setActionError(spent.error ?? 'Não foi possível ativar a habilidade.');
+      return { ok: false, error: spent.error };
     }
+
     setActionError(null);
-    void handlePersist(res.sheet);
+    const isSpellAttack = resolved.kind === 'spell';
+    const atkQuery: RollQueryContext = {
+      kind: 'attack',
+      attribute: resolved.attribute,
+      isSpellAttack,
+      isWeaponAttack: !isSpellAttack,
+      ...(!isSpellAttack ? { isMelee: true, isRanged: false } : {}),
+    };
+    const combined = resolveCombinedRollForSheet(spent.sheet, atkQuery, advantageMode);
 
-    // Envia o cartão oficial da magia/habilidade ao chat do Roll20 quando conectado
-    if (isRoll20Connected && spec.sourceId) {
-      if (spec.sourceKind === 'spell') {
-        const spellDef = dataRegistry.getSpellById(spec.sourceId);
-        if (spellDef) {
-          sendSpellCardToRoll20(sheet.id, sheet.name, spellDef, {
-            whisper: roll20Whisper,
-            targetTabId: roll20Status.activeTabId,
-          });
-        }
-      } else {
-        const matchedAbility = sheet.customAbilities.find(
-          (a) => a.id === spec.sourceId
-        );
-        if (matchedAbility) {
-          sendAbilityCardToRoll20(sheet.id, sheet.name, matchedAbility, {
-            whisper: roll20Whisper,
-            targetTabId: roll20Status.activeTabId,
-          });
-        }
-      }
+    let nextSheet = spent.sheet;
+    if (combined.consumedEffectIds.length > 0) {
+      nextSheet = deactivateEffectsByIdsOnSheet(nextSheet, combined.consumedEffectIds);
+    }
+    if (combined.consumedBonusDamageEffectIds.length > 0) {
+      nextSheet = consumeBonusDamageOnSheet(
+        nextSheet,
+        combined.consumedBonusDamageEffectIds
+      );
     }
 
-    const parts: string[] = [];
-    if (res.epSpent > 0) parts.push(`-${res.epSpent} PE`);
-    if (res.instantSummary) parts.push(res.instantSummary);
-    const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+    void handlePersist(nextSheet);
+    sendCardToRoll20IfConnected(spec);
+
+    const innateExtraDamage = (resolved.extraDamageDice ?? []).map((d) => ({
+      formula: d.formula,
+      label: d.damageType ? `${d.sourceName} (${d.damageType})` : d.sourceName,
+    }));
+    const extraDamageDice = isSpellAttack
+      ? [...innateExtraDamage, ...combined.spellExtraDamageDice]
+      : innateExtraDamage;
+    const rollLabel = resolved.damageType
+      ? `${spec.name} (${resolved.damageType})`
+      : spec.name;
+
+    void roll({
+      label: rollLabel,
+      kind: 'attack',
+      modifier: resolved.attackBonus,
+      attributeUsed: resolved.attribute,
+      ...(typeof resolved.amplifyThreshold === 'number'
+        ? { amplifyThreshold: resolved.amplifyThreshold }
+        : {}),
+      ...(resolved.amplifyBonusDice
+        ? { amplifyDamageFormula: resolved.amplifyBonusDice }
+        : {}),
+      ...(resolved.damageFormula ? { damageDiceFormula: resolved.damageFormula } : {}),
+      ...(resolved.damageType ? { damageType: resolved.damageType } : {}),
+      advantage: combined.advantage,
+      ...(combined.extraAdvantageDice > 0
+        ? { extraAdvantageDice: combined.extraAdvantageDice }
+        : {}),
+      ...(combined.bonusDice.length > 0 ? { bonusDice: combined.bonusDice } : {}),
+      ...(extraDamageDice.length > 0 ? { extraDamageDice } : {}),
+      ...(combined.appliedEffectLabels.length > 0
+        ? { appliedEffectLabels: combined.appliedEffectLabels }
+        : {}),
+    });
+
+    const epSuffix = spent.epSpent > 0 ? ` (-${spent.epSpent} PE)` : '';
+    showEffectNotification(`✨ ${rollLabel} rolado${epSuffix}`);
+    return { ok: true };
+  };
+
+  const executeActivateSpec = (
+    spec: CatalogActiveEffectSpec,
+    options?: { spendEp?: boolean },
+    target: ActivationTargetChoice = { kind: 'self' }
+  ): { ok: boolean; error?: string } => {
+    if (spec.instantAttack && target.kind === 'self') {
+      return executeInstantAttackSpec(spec, options);
+    }
+
+    // Caminho síncrono rápido para efeitos próprios sem rolagem de cura
+    if (target.kind === 'self' && !spec.healDiceFormula) {
+      const res = activateEffectOnSheet(sheet, spec, options);
+      if (!res.ok) {
+        setActionError(res.error ?? 'Não foi possível ativar a habilidade.');
+        return { ok: false, error: res.error };
+      }
+      setActionError(null);
+      void handlePersist(res.sheet);
+      sendCardToRoll20IfConnected(spec);
+
+      const parts: string[] = [];
+      if (res.epSpent > 0) parts.push(`-${res.epSpent} PE`);
+      if (res.instantSummary) parts.push(res.instantSummary);
+      const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+      showEffectNotification(
+        res.addedEffect
+          ? `✨ ${spec.name} ativado na ficha${suffix}`
+          : `✨ ${spec.name} usado${suffix}`
+      );
+      return { ok: true };
+    }
+
+    const previewSpend = spendActivationCostOnSheet(sheet, spec, options);
+    if (!previewSpend.ok) {
+      setActionError(previewSpend.error ?? 'Não foi possível ativar a habilidade.');
+      return { ok: false, error: previewSpend.error };
+    }
+
+    void applyTargetedActivation(spec, target, options);
+    return { ok: true };
+  };
+
+  const executeSecondaryWeaponAttack = (
+    spec: CatalogActiveEffectSpec,
+    weapon: SecondaryWeaponCandidate,
+    options?: { spendEp?: boolean }
+  ): { ok: boolean; error?: string } => {
+    const spent = spendActivationCostOnSheet(sheet, spec, options);
+    if (!spent.ok) {
+      setActionError(spent.error ?? 'Não foi possível ativar a habilidade.');
+      return { ok: false, error: spent.error };
+    }
+
+    setActionError(null);
+    const { attack, secondaryDamageFormula } = weapon;
+    const isRanged = Boolean(attack.isRanged);
+    const atkQuery: RollQueryContext = {
+      kind: 'attack',
+      attribute: attack.attackAttribute,
+      isWeaponAttack: true,
+      isMelee: !isRanged,
+      isRanged,
+    };
+    const combined = resolveCombinedRollForSheet(spent.sheet, atkQuery, advantageMode);
+
+    let nextSheet = spent.sheet;
+    if (combined.consumedEffectIds.length > 0) {
+      nextSheet = deactivateEffectsByIdsOnSheet(nextSheet, combined.consumedEffectIds);
+    }
+    if (combined.consumedBonusDamageEffectIds.length > 0) {
+      nextSheet = consumeBonusDamageOnSheet(
+        nextSheet,
+        combined.consumedBonusDamageEffectIds
+      );
+    }
+
+    void handlePersist(nextSheet);
+    sendCardToRoll20IfConnected(spec);
+
+    const amplifyMatch = attack.amplifyNote?.match(
+      /Ampliar (\d+)\+(?:\s*\(\+?([^)]+)\))?/i
+    );
+    const amplifyThreshold =
+      attack.amplifyThreshold ??
+      (amplifyMatch?.[1] ? Number(amplifyMatch[1]) : undefined);
+    const amplifyBonusDice =
+      attack.amplifyBonusDice ?? amplifyMatch?.[2]?.trim();
+    const extraDmgSpecs = (attack.extraDamageDice ?? []).map((d) => ({
+      formula: d.formula,
+      label: d.damageType ? `${d.sourceName} (${d.damageType})` : d.sourceName,
+    }));
+
+    void roll({
+      label: `${spec.name} (Arma Secundária): ${attack.name}`,
+      kind: 'attack',
+      modifier: attack.attackBonus,
+      attributeUsed: attack.attackAttribute,
+      amplifyThreshold,
+      damageDiceFormula: secondaryDamageFormula,
+      damageType: attack.damageType,
+      amplifyDamageFormula: amplifyBonusDice,
+      advantage: combined.advantage,
+      ...(combined.extraAdvantageDice > 0
+        ? { extraAdvantageDice: combined.extraAdvantageDice }
+        : {}),
+      ...(combined.bonusDice.length > 0 ? { bonusDice: combined.bonusDice } : {}),
+      ...(extraDmgSpecs.length > 0 ? { extraDamageDice: extraDmgSpecs } : {}),
+      ...(combined.appliedEffectLabels.length > 0
+        ? { appliedEffectLabels: combined.appliedEffectLabels }
+        : {}),
+    });
+
+    const epSuffix = spent.epSpent > 0 ? ` (-${spent.epSpent} PE)` : '';
     showEffectNotification(
-      res.addedEffect
-        ? `✨ ${spec.name} ativado na ficha${suffix}`
-        : `✨ ${spec.name} usado${suffix}`
+      `✨ ${spec.name}: ataque secundário com ${attack.name}${epSuffix}`
     );
     return { ok: true };
   };
@@ -511,7 +946,12 @@ export function SheetPage() {
     const spendEp = options?.spendEp !== false;
     const activationOptions = resolveActivationOptions(sheet, spec, { spendEp });
 
-    if (activationOptions.length > 1) {
+    if (
+      activationOptions.length > 1 ||
+      spec.targetMode === 'choose_target' ||
+      Boolean(spec.secondaryWeaponAttackMode) ||
+      getUnlockedAreaShapeChoices(sheet, spec).length > 1
+    ) {
       setActionError(null);
       setPendingActivation({ spec, options: activationOptions, spendEp });
       return { ok: true, pendingSelection: true };
@@ -544,6 +984,20 @@ export function SheetPage() {
     if (consumedNames.length > 0) {
       showEffectNotification(
         `✨ Efeito consumido na rolagem: ${consumedNames.join(', ')}`
+      );
+    }
+  };
+
+  const handleConsumeBonusDamage = (effectIds: string[]) => {
+    if (effectIds.length === 0) return;
+    const consumedNames = (sheet.session.activeEffects ?? [])
+      .filter((e) => effectIds.includes(e.id))
+      .map((e) => e.name);
+    const next = consumeBonusDamageOnSheet(sheet, effectIds);
+    void handlePersist(next);
+    if (consumedNames.length > 0) {
+      showEffectNotification(
+        `✨ Dano bônus consumido no ataque: ${consumedNames.join(', ')}`
       );
     }
   };
@@ -932,6 +1386,7 @@ export function SheetPage() {
         onActivateSpec={handleActivateSpec}
         onDeactivateEffect={handleDeactivateEffect}
         onConsumeEffects={handleConsumeEffects}
+        onConsumeBonusDamage={handleConsumeBonusDamage}
         onOpenActiveEffects={(tab = 'active') => setActiveEffectsModalTab(tab)}
       />
 
@@ -953,10 +1408,20 @@ export function SheetPage() {
           spec={pendingActivation.spec}
           options={pendingActivation.options}
           spendEp={pendingActivation.spendEp}
-          onConfirm={(chosen) => {
+          campaignAllies={campaignAllies}
+          loadingCampaignAllies={loadingCampaignAllies}
+          onConfirm={(chosen, chosenTarget, chosenSecondaryWeapon) => {
             const spendEp = pendingActivation.spendEp;
             setPendingActivation(null);
-            executeActivateSpec(chosen.resolvedSpec, { spendEp });
+            if (chosenSecondaryWeapon) {
+              executeSecondaryWeaponAttack(
+                chosen.resolvedSpec,
+                chosenSecondaryWeapon,
+                { spendEp }
+              );
+              return;
+            }
+            executeActivateSpec(chosen.resolvedSpec, { spendEp }, chosenTarget);
           }}
           onClose={() => setPendingActivation(null)}
         />

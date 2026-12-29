@@ -111,6 +111,28 @@ export function computeCombatStep(
 
   const specialMovements = { ...(heritage?.specialMovements ?? {}) };
 
+  // Deslocamento Perigoso (Anuro): +3 m também se aplica a escalada e natação pré-existentes
+  // (terrestre já recebe +3 m via sheetBonus; natação do traço Anfíbio acompanha o terrestre)
+  const hasDeslocamentoPerigoso = sheet.talentIds.includes('anuro-deslocamento-perigoso');
+  if (hasDeslocamentoPerigoso) {
+    if (typeof specialMovements.escalada === 'number' && specialMovements.escalada > 0) {
+      specialMovements.escalada += 3;
+    }
+    if (typeof specialMovements.natacao === 'number' && specialMovements.natacao > 0) {
+      specialMovements.natacao += 3;
+    }
+  }
+
+  // Deslocamento Titânico (Elfe): para Elfes da Corte do Outono, +3 m também entra em Natação
+  if (
+    sheet.heritageId === 'elfe-outono' &&
+    sheet.talentIds.includes('elfe-deslocamento-titanico') &&
+    typeof specialMovements.natacao === 'number' &&
+    specialMovements.natacao > 0
+  ) {
+    specialMovements.natacao += 3;
+  }
+
   // Volume / Carga (Tabela 3-1, p. 219)
   let maxVolume = getMaxVolume(effectiveAttributes.FOR);
   for (const bonus of bonuses) {
@@ -149,10 +171,47 @@ export function computeCombatStep(
     effectiveDisplacement = Math.floor((baseDisplacement / 2) * 10) / 10;
   }
 
+  // Aplica restrições de movimento (Contido/Atordoado -> 0; Sobrecarga -> metade) aos movimentos especiais fixos
+  if (hasZeroMoveCondition) {
+    delete specialMovements.escalada;
+    delete specialMovements.natacao;
+    delete specialMovements.voo;
+    delete specialMovements.escavar;
+  } else if (isOverloaded) {
+    for (const key of ['escalada', 'natacao', 'voo', 'escavar'] as const) {
+      const val = specialMovements[key];
+      if (typeof val === 'number' && val > 0) {
+        specialMovements[key] = Math.floor((val / 2) * 10) / 10;
+      }
+    }
+  }
+
+  // Traço Anfíbio (Anuro): natação igual ao deslocamento terrestre em todas as heranças
+  if (sheet.legacyId === 'anuro') {
+    if (effectiveDisplacement > 0) {
+      specialMovements.natacao = Math.max(
+        specialMovements.natacao ?? 0,
+        effectiveDisplacement
+      );
+    } else {
+      delete specialMovements.natacao;
+    }
+  }
+
   // Movimentos especiais concedidos por efeitos ativos (ex.: Aspecto Aracnoide)
   for (const effect of sheet.session.activeEffects ?? []) {
     for (const mov of effect.specialMovements ?? []) {
-      const val = mov.matchTerrestrial ? effectiveDisplacement : (mov.value ?? 0);
+      let val = mov.matchTerrestrial ? effectiveDisplacement : (mov.value ?? 0);
+      if (!mov.matchTerrestrial && val > 0) {
+        if (hasDeslocamentoPerigoso && (mov.kind === 'escalada' || mov.kind === 'natacao')) {
+          val += 3;
+        }
+        if (hasZeroMoveCondition) {
+          val = 0;
+        } else if (isOverloaded) {
+          val = Math.floor((val / 2) * 10) / 10;
+        }
+      }
       if (val > 0) {
         specialMovements[mov.kind] = Math.max(specialMovements[mov.kind] ?? 0, val);
       }
@@ -175,8 +234,15 @@ export function computeCombatStep(
     initiative += sheet.manualOverrides.bonusInitiative;
   }
 
-  // Bônus de Ataque Mágico (p. 42, 149)
-  const spellAttr = sheet.spellcastingAttribute ?? 'INT';
+  // Bônus de Ataque Mágico (p. 42, 149): usa atributo-chave de Ocultista ou o maior entre INT/SAB/CAR
+  const mentalKeys: readonly ('INT' | 'SAB' | 'CAR')[] = ['INT', 'SAB', 'CAR'];
+  let highestMental: 'INT' | 'SAB' | 'CAR' = 'INT';
+  for (const key of mentalKeys) {
+    if (effectiveAttributes[key] > effectiveAttributes[highestMental]) {
+      highestMental = key;
+    }
+  }
+  const spellAttr = sheet.spellcastingAttribute ?? highestMental;
   const isSpellProficient = classMap.ocultista > 0;
   let spellAttackBonus =
     effectiveAttributes[spellAttr] + (isSpellProficient ? proficiencyBonus : 0);
@@ -305,6 +371,16 @@ export function computeCombatStep(
         ? computeBoostedMeleeRange(item.range, totalMeleeReachBonus)
         : item.range;
 
+      // Material Nácar: armas feitas de nácar causam dano como se fossem MÁGICAS
+      const isNacarWeapon =
+        item.descriptors.some((d) => {
+          const up = d.trim().toUpperCase();
+          return up === 'NÁCAR' || up === 'NACAR';
+        }) || /\bn[aá]car\b/i.test(item.name);
+      const resolvedDescriptors = isNacarWeapon
+        ? Array.from(new Set([...item.descriptors, 'NÁCAR', 'MÁGICA']))
+        : item.descriptors;
+
       return {
         itemInstanceId: item.instanceId,
         name: item.name,
@@ -317,12 +393,91 @@ export function computeCombatStep(
         ...(rangeBoosted ? { rangeBoosted: true } : {}),
         isRanged,
         ...(extraDamageDice.length > 0 ? { extraDamageDice } : {}),
-        descriptors: item.descriptors,
+        descriptors: resolvedDescriptors,
         amplifyNote,
         amplifyThreshold: powerfulAttack?.threshold,
         amplifyBonusDice: powerfulAttack?.bonusDice,
       };
     });
+
+  // Armas Naturais de Legado: Armas Dracônicas (Draco)
+  // 1d6, LEVE, sempre proficiente, escolhe FOR ou DES (padrão = maior bônus), recebe Ataque Poderoso e bônus corpo a corpo
+  if (sheet.legacyId === 'draco') {
+    const defaultNaturalAttr: AttributeKey =
+      effectiveAttributes.DES > effectiveAttributes.FOR ? 'DES' : 'FOR';
+    const attr: AttributeKey = useSpellcastingAttrForWeapons
+      ? spellAttr
+      : defaultNaturalAttr;
+    const selectableAttributes: AttributeKey[] = useSpellcastingAttrForWeapons
+      ? Array.from(new Set<AttributeKey>([spellAttr, 'FOR', 'DES']))
+      : ['FOR', 'DES'];
+
+    let attackBonus = effectiveAttributes[attr] + proficiencyBonus;
+    let flatDamageBonus = effectiveAttributes[attr];
+
+    for (const bonus of bonuses) {
+      if (!isBonusConditionActive(bonus.condition, sheet, effectiveAttributes)) continue;
+      if (bonus.target.type === 'WeaponAttack') {
+        if (bonus.target.rangedOnly) continue;
+        attackBonus += resolveModifierValue(
+          bonus.modifier,
+          sheet,
+          effectiveAttributes,
+          proficiencyBonus
+        );
+      } else if (bonus.target.type === 'WeaponDamage') {
+        if (bonus.target.rangedOnly) continue;
+        flatDamageBonus += resolveModifierValue(
+          bonus.modifier,
+          sheet,
+          effectiveAttributes,
+          proficiencyBonus
+        );
+      }
+    }
+
+    const sign = flatDamageBonus >= 0 ? `+${flatDamageBonus}` : `${flatDamageBonus}`;
+    const damageFormula = `1d6${flatDamageBonus !== 0 ? sign : ''}`;
+    const extraDamageDice = activeEffects.flatMap((effect) =>
+      (effect.bonusDamageDice ?? [])
+        .filter((d) => !d.rangedOnly)
+        .map((d) => ({
+          formula: d.formula,
+          damageType: d.damageType,
+          sourceName: effect.name,
+        }))
+    );
+
+    const rangeBoosted = totalMeleeReachBonus > 0;
+    const resolvedRange = rangeBoosted
+      ? computeBoostedMeleeRange('1,5 m', totalMeleeReachBonus)
+      : '1,5 m';
+
+    attacks.push({
+      itemInstanceId: 'natural-draco-armas-draconicas',
+      name: 'Armas Dracônicas',
+      attackBonus,
+      attackAttribute: attr,
+      selectableAttributes,
+      isProficient: true,
+      damageFormula,
+      damageType: 'Cortante',
+      damageVariants: [
+        { id: 'garras', label: 'Garras', damageType: 'Cortante' },
+        { id: 'presas', label: 'Presas', damageType: 'Perfurante' },
+        { id: 'cauda', label: 'Cauda', damageType: 'Contundente' },
+      ],
+      range: resolvedRange,
+      ...(rangeBoosted ? { rangeBoosted: true } : {}),
+      isRanged: false,
+      isNaturalWeapon: true,
+      ...(extraDamageDice.length > 0 ? { extraDamageDice } : {}),
+      descriptors: ['DRACO', 'NATURAL', 'LEVE'],
+      amplifyNote,
+      amplifyThreshold: powerfulAttack?.threshold,
+      amplifyBonusDice: powerfulAttack?.bonusDice,
+    });
+  }
 
   return {
     initiative,

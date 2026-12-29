@@ -124,6 +124,27 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
                   targetLevel: state.targetLevel,
                   currencyChoices: nextCurrencyChoices,
                 });
+                const currentHeritage =
+                  state.legacyId && state.heritageId
+                    ? dataRegistry
+                        .getLegacyById(state.legacyId)
+                        ?.heritages.find((h) => h.id === state.heritageId)
+                    : undefined;
+                const heritageProfChoice = currentHeritage?.proficiencyChoice;
+                const nextClassHasFixedProf = Boolean(
+                  heritageProfChoice &&
+                    [...cls.armorProficiencies, ...cls.weaponProficiencies].some(
+                      (p) =>
+                        p.toLowerCase() ===
+                        heritageProfChoice.fixedOption.proficiency.toLowerCase()
+                    )
+                );
+                const nextHeritageProfMode =
+                  heritageProfChoice &&
+                  nextClassHasFixedProf &&
+                  state.heritageProficiencyMode !== 'weapon'
+                    ? ('weapon' as const)
+                    : state.heritageProficiencyMode;
                 onChange({
                   classId: cls.id,
                   classProtectionChoices: [],
@@ -133,8 +154,15 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
                   currencyChoices: nextCurrencyChoices,
                   initialInventory: nextInventory,
                   initialTrocados: nextCurrency.total,
+                  ...(heritageProfChoice
+                    ? { heritageProficiencyMode: nextHeritageProfMode }
+                    : {}),
                   fightingStyleId:
-                    cls.id === 'combatente' ? cls.subChoices?.options[0]?.id : undefined,
+                    cls.id === 'combatente'
+                      ? (cls.subChoices?.options.find(
+                          (o) => o.id !== state.heritageFightingStyleId
+                        )?.id ?? cls.subChoices?.options[0]?.id)
+                      : undefined,
                   specialtyId:
                     cls.id === 'especialista' ? cls.subChoices?.options[0]?.id : undefined,
                   occultistTradition: cls.id === 'ocultista' ? 'foco' : undefined,
@@ -211,6 +239,9 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {selected.subChoices.options.map((opt) => {
+                  const learnedByHeritage =
+                    selected.id === 'combatente' &&
+                    state.heritageFightingStyleId === opt.id;
                   const active =
                     (selected.id === 'combatente' && state.fightingStyleId === opt.id) ||
                     (selected.id === 'especialista' && state.specialtyId === opt.id) ||
@@ -219,7 +250,9 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
                     <button
                       key={opt.id}
                       type="button"
+                      disabled={learnedByHeritage}
                       onClick={() => {
+                        if (learnedByHeritage) return;
                         if (selected.id === 'combatente') onChange({ fightingStyleId: opt.id });
                         else if (selected.id === 'especialista') onChange({ specialtyId: opt.id });
                         else
@@ -228,15 +261,23 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
                             initialSpellIds: [],
                           });
                       }}
-                      className={`text-left rounded-md border p-3 transition cursor-pointer ${
-                        active
-                          ? 'border-accent bg-primary/25 ring-1 ring-accent'
-                          : 'border-border bg-surface hover:border-accent/50'
+                      className={`text-left rounded-md border p-3 transition ${
+                        learnedByHeritage
+                          ? 'border-border/60 bg-surface/60 opacity-60 cursor-not-allowed'
+                          : active
+                            ? 'border-accent bg-primary/25 ring-1 ring-accent cursor-pointer'
+                            : 'border-border bg-surface hover:border-accent/50 cursor-pointer'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-sm">{opt.name}</span>
-                        {active && <Check className="w-4 h-4 text-accent" />}
+                        {learnedByHeritage ? (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 shrink-0">
+                            Já aprendido pela Herança
+                          </span>
+                        ) : (
+                          active && <Check className="w-4 h-4 text-accent" />
+                        )}
                       </div>
                       <p className="text-xs text-muted mt-1">{opt.summary}</p>
                     </button>
@@ -319,6 +360,218 @@ export function ClassStep({ state, onChange, restrictions }: Props) {
               })}
             </div>
           </div>
+
+          {/* Ajuste automático de proficiência de armas da Herança (ex.: Arcanum de Talyiesin) */}
+          {(() => {
+            const legacy = state.legacyId
+              ? dataRegistry.getLegacyById(state.legacyId)
+              : undefined;
+            const heritage = legacy?.heritages.find((h) => h.id === state.heritageId);
+            const cfg = heritage?.weaponProficiencyChoices;
+            const fallback = cfg?.fallbackIfProficientInCategory;
+            if (!cfg || !fallback) return null;
+
+            const alreadyProficient = selected.weaponProficiencies.some(
+              (p) => p.toLowerCase() === fallback.proficiencyLabel.toLowerCase()
+            );
+            const allowedCategory = alreadyProficient ? fallback.category : cfg.category;
+            const requiredPick = alreadyProficient ? fallback.pick : cfg.pick;
+            const weaponPool = dataRegistry
+              .getEquipment(restrictions)
+              .filter((e) => e.category === allowedCategory);
+            const poolNameSet = new Set(weaponPool.map((w) => w.name));
+            const validPicked = (state.heritageWeaponProficiencyChoices ?? []).filter((w) =>
+              poolNameSet.has(w)
+            );
+            if (validPicked.length >= requiredPick) return null;
+
+            const toggleWeapon = (weaponName: string) => {
+              if (validPicked.includes(weaponName)) {
+                onChange({
+                  heritageWeaponProficiencyChoices: validPicked.filter(
+                    (w) => w !== weaponName
+                  ),
+                });
+              } else if (requiredPick === 1) {
+                onChange({ heritageWeaponProficiencyChoices: [weaponName] });
+              } else if (validPicked.length < requiredPick) {
+                onChange({
+                  heritageWeaponProficiencyChoices: [...validPicked, weaponName],
+                });
+              }
+            };
+
+            return (
+              <div
+                className="rounded-lg border border-accent/45 bg-accent/5 p-3.5 space-y-2.5"
+                aria-label={`${cfg.label} (ajuste pela classe)`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-accent">
+                    {cfg.label} ({validPicked.length}/{requiredPick})
+                  </h3>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded skyfall-alert-warning">
+                    {alreadyProficient
+                      ? `${selected.name} já domina ${fallback.proficiencyLabel}: escolha ${requiredPick} arma regional`
+                      : `Escolha ${requiredPick} armas marciais`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+                  {weaponPool.map((wp) => {
+                    const checked = validPicked.includes(wp.name);
+                    const disabled =
+                      !checked && requiredPick > 1 && validPicked.length >= requiredPick;
+                    return (
+                      <button
+                        key={wp.id}
+                        type="button"
+                        aria-pressed={checked}
+                        disabled={disabled}
+                        onClick={() => toggleWeapon(wp.name)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition ${
+                          checked
+                            ? 'bg-primary text-primary-foreground border-accent cursor-pointer'
+                            : disabled
+                              ? 'bg-surface border-border/60 text-muted/60 opacity-50 cursor-not-allowed'
+                              : 'bg-surface border-border hover:border-accent/50 cursor-pointer'
+                        }`}
+                      >
+                        {checked && <Check className="w-3.5 h-3.5" />}
+                        <span>{wp.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Ajuste opcional de Armaduras Leves vs 1 Arma Regional da Herança (ex.: Sem-Corte) */}
+          {(() => {
+            const legacy = state.legacyId
+              ? dataRegistry.getLegacyById(state.legacyId)
+              : undefined;
+            const heritage = legacy?.heritages.find((h) => h.id === state.heritageId);
+            const cfg = heritage?.proficiencyChoice;
+            if (!cfg) return null;
+
+            const classHasFixed = [
+              ...selected.armorProficiencies,
+              ...selected.weaponProficiencies,
+            ].some(
+              (p) => p.toLowerCase() === cfg.fixedOption.proficiency.toLowerCase()
+            );
+            if (!classHasFixed) return null;
+
+            const mode: 'fixed' | 'weapon' = state.heritageProficiencyMode ?? 'weapon';
+            const weaponPool = dataRegistry
+              .getEquipment(restrictions)
+              .filter((e) => e.category === cfg.weaponOption.category);
+            const poolNameSet = new Set(weaponPool.map((w) => w.name));
+            const validPicked = (state.heritageWeaponProficiencyChoices ?? []).filter((w) =>
+              poolNameSet.has(w)
+            );
+            const toggleWeapon = (weaponName: string) => {
+              if (validPicked.includes(weaponName)) {
+                onChange({
+                  heritageProficiencyMode: 'weapon',
+                  heritageWeaponProficiencyChoices: validPicked.filter(
+                    (w) => w !== weaponName
+                  ),
+                });
+              } else if (cfg.weaponOption.pick === 1) {
+                onChange({
+                  heritageProficiencyMode: 'weapon',
+                  heritageWeaponProficiencyChoices: [weaponName],
+                });
+              } else if (validPicked.length < cfg.weaponOption.pick) {
+                onChange({
+                  heritageProficiencyMode: 'weapon',
+                  heritageWeaponProficiencyChoices: [...validPicked, weaponName],
+                });
+              }
+            };
+
+            return (
+              <div
+                className="rounded-lg border border-accent/45 bg-accent/5 p-3.5 space-y-2.5"
+                aria-label={`${cfg.label} (ajuste pela classe)`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-accent">
+                    {cfg.label}
+                  </h3>
+                  {mode === 'weapon' && validPicked.length < cfg.weaponOption.pick && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded skyfall-alert-warning">
+                      Escolha {cfg.weaponOption.pick} arma regional (ou altere para{' '}
+                      {cfg.fixedOption.label})
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted">
+                  {selected.name} já concede proficiência em{' '}
+                  <strong>{cfg.fixedOption.label}</strong>; pré-definimos{' '}
+                  <strong>{cfg.weaponOption.label}</strong>, mas você pode alterar se preferir.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'weapon'}
+                    onClick={() => onChange({ heritageProficiencyMode: 'weapon' })}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
+                      mode === 'weapon'
+                        ? 'bg-primary text-primary-foreground border-accent'
+                        : 'bg-surface border-border hover:border-accent/50'
+                    }`}
+                  >
+                    {mode === 'weapon' && <Check className="w-3.5 h-3.5" />}
+                    <span>{cfg.weaponOption.label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'fixed'}
+                    onClick={() =>
+                      onChange({
+                        heritageProficiencyMode: 'fixed',
+                        heritageWeaponProficiencyChoices: [],
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
+                      mode === 'fixed'
+                        ? 'bg-primary text-primary-foreground border-accent'
+                        : 'bg-surface border-border hover:border-accent/50'
+                    }`}
+                  >
+                    {mode === 'fixed' && <Check className="w-3.5 h-3.5" />}
+                    <span>{cfg.fixedOption.label}</span>
+                  </button>
+                </div>
+                {mode === 'weapon' && (
+                  <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    {weaponPool.map((wp) => {
+                      const checked = validPicked.includes(wp.name);
+                      return (
+                        <button
+                          key={wp.id}
+                          type="button"
+                          aria-pressed={checked}
+                          onClick={() => toggleWeapon(wp.name)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition cursor-pointer ${
+                            checked
+                              ? 'bg-primary text-primary-foreground border-accent'
+                              : 'bg-surface border-border hover:border-accent/50'
+                          }`}
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" />}
+                          <span>{wp.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

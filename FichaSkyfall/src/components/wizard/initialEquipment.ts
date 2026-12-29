@@ -6,12 +6,14 @@ import type {
   CreationWizardState,
   CurrencyChoiceMode,
   EquipmentItemDefinition,
+  HeritageEquipmentChoices,
   InventoryItem,
   RecommendedKitItem,
 } from '@/types';
 
 export const WIZARD_BG_ITEM_PREFIX = 'wizard-bg:';
 export const WIZARD_CLS_ITEM_PREFIX = 'wizard-cls:';
+export const WIZARD_HERITAGE_ITEM_PREFIX = 'wizard-her:';
 
 /**
  * Tabela oficial "Criando Personagens Acima do 1º Nível — Dinheiro Inicial" (Livro Básico, p. 437).
@@ -94,6 +96,81 @@ export function isBackgroundManagedItem(item: InventoryItem): boolean {
 
 export function isClassManagedItem(item: InventoryItem): boolean {
   return item.instanceId.startsWith(WIZARD_CLS_ITEM_PREFIX);
+}
+
+export function isHeritageManagedItem(item: InventoryItem): boolean {
+  return item.instanceId.startsWith(WIZARD_HERITAGE_ITEM_PREFIX);
+}
+
+/**
+ * Aplica a modificação oficial do material Nácar a uma arma, armadura ou escudo:
+ * - Armas de Nácar causam dano como MÁGICAS (descritores NÁCAR e MÁGICA).
+ * - Armaduras e escudos de Nácar não impõem penalidade arcana para conjurar magias (descritor NÁCAR).
+ */
+export function applyNacarModification(item: InventoryItem): InventoryItem {
+  const isWeapon = Boolean(item.damage);
+  const isArmorOrShield =
+    item.category === 'armadura_leve' ||
+    item.category === 'armadura_pesada' ||
+    item.category === 'escudo';
+  const nextName = /\bn[aá]car\b/i.test(item.name) ? item.name : `${item.name} (Nácar)`;
+  const addedDescriptors = isWeapon ? ['NÁCAR', 'MÁGICA'] : ['NÁCAR'];
+  const nextDescriptors = Array.from(new Set([...item.descriptors, ...addedDescriptors]));
+  const nacarNote = isWeapon
+    ? 'Material Nácar: causa dano como se fosse MÁGICA.'
+    : isArmorOrShield
+      ? 'Material Nácar: não impõe penalidade arcana para conjurar magias.'
+      : 'Material Nácar.';
+  const nextDescription = item.description
+    ? item.description.includes('Material Nácar')
+      ? item.description
+      : `${item.description} ${nacarNote}`
+    : nacarNote;
+
+  return {
+    ...item,
+    name: nextName,
+    descriptors: nextDescriptors,
+    description: nextDescription,
+  };
+}
+
+export function buildHeritageManagedItems(
+  heritageId?: string,
+  choices?: HeritageEquipmentChoices,
+  classId?: ClassId,
+  targetLevel = 1
+): InventoryItem[] {
+  if (heritageId !== 'elfe-outono') return [];
+
+  const items: InventoryItem[] = [];
+  const pushNacar = (catalogId: string | undefined, slotKey: string) => {
+    if (!catalogId) return;
+    const raw = resolveCatalogItem(
+      catalogId,
+      `${WIZARD_HERITAGE_ITEM_PREFIX}${heritageId}:${slotKey}`
+    );
+    if (raw) {
+      items.push(applyNacarModification(raw));
+    }
+  };
+
+  // Nv. 1+: 1 arma simples de nácar (ou 1 arma marcial se proficiente em armas marciais)
+  const lv1WeaponId =
+    choices?.nacarWeaponId ?? (classId === 'combatente' ? 'espada-longa' : 'lanca');
+  pushNacar(lv1WeaponId, 'lv1-weapon');
+
+  // Nv. 5+: 1 armadura adicional de nácar
+  if (targetLevel >= 5 && choices?.nacarLv5ArmorId) {
+    pushNacar(choices.nacarLv5ArmorId, 'lv5-armor');
+  }
+
+  // Nv. 9+: 1 arma adicional qualquer de nácar
+  if (targetLevel >= 9 && choices?.nacarLv9WeaponId) {
+    pushNacar(choices.nacarLv9WeaponId, 'lv9-weapon');
+  }
+
+  return items;
 }
 
 export function toInventoryItem(
@@ -421,10 +498,17 @@ export function reconcileInitialInventory(
     classEquipmentChoices?: ClassEquipmentChoices;
     backgroundId?: string;
     backgroundEquipmentChoices?: BackgroundEquipmentChoices;
+    heritageId?: string;
+    heritageEquipmentChoices?: HeritageEquipmentChoices;
+    targetLevel?: number;
   }
 ): InventoryItem[] {
+  const manageHeritage = 'heritageId' in params;
   const manualItems = (currentInventory ?? []).filter(
-    (item) => !isBackgroundManagedItem(item) && !isClassManagedItem(item)
+    (item) =>
+      !isBackgroundManagedItem(item) &&
+      !isClassManagedItem(item) &&
+      (!manageHeritage || !isHeritageManagedItem(item))
   );
   const classItems = buildClassManagedItems(
     params.classId,
@@ -435,7 +519,15 @@ export function reconcileInitialInventory(
     params.backgroundEquipmentChoices,
     params.classId
   );
-  return [...classItems, ...bgItems, ...manualItems];
+  const heritageItems = manageHeritage
+    ? buildHeritageManagedItems(
+        params.heritageId,
+        params.heritageEquipmentChoices,
+        params.classId,
+        params.targetLevel ?? 1
+      )
+    : [];
+  return [...classItems, ...bgItems, ...heritageItems, ...manualItems];
 }
 
 export function getRecommendedClassEquipmentChoices(

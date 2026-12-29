@@ -99,6 +99,8 @@ export const useDiceStore = create<DiceStoreState>()((set, get) => ({
         damageDiceFormula: effectiveSpec.damageDiceFormula,
         damageType: effectiveSpec.damageType,
         extraDamageDice: effectiveSpec.extraDamageDice,
+        catharsisAdvantage: effectiveSpec.catharsisAdvantage,
+        catharsisAdvantageLabel: effectiveSpec.catharsisAdvantageLabel,
         advantage: mode,
         sentToRoll20Mode: 'native',
       };
@@ -164,10 +166,11 @@ export const useDiceStore = create<DiceStoreState>()((set, get) => ({
     const r20 = useRoll20Store.getState();
     const r20Ready = isRoll20BridgeReady();
 
-    // Em modo nativo Roll20 3D, dispara uma rolagem 1d6 de Catarse direto no Roll20!
+    // Em modo nativo Roll20 3D, dispara uma rolagem 1d6 (ou 2d6kh1 com vantagem) de Catarse direto no Roll20!
     if (r20Ready && target.sentToRoll20Mode === 'native') {
       const { sheetId, characterName } = getActiveSheetContext();
-      const signLabel = mode === 'add' ? '+1d6' : '-1d6';
+      const dieText = target.catharsisAdvantage ? '2d6kh1' : '1d6';
+      const signLabel = mode === 'add' ? `+${dieText}` : `-${dieText}`;
       sendRollToRoll20(
         sheetId,
         {
@@ -181,6 +184,7 @@ export const useDiceStore = create<DiceStoreState>()((set, get) => ({
             kind: 'catharsis',
             diceCount: 1,
             diceSides: 6,
+            advantage: target.catharsisAdvantage ? 'advantage' : 'normal',
             modifier: 0,
           },
           whisper: r20.whisper,

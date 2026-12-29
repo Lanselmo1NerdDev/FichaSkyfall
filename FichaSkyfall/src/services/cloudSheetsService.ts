@@ -1,4 +1,5 @@
 import type {
+  ActiveEffect,
   SheetSummaryPayload,
   SkyfallSheet,
   StoredSkyfallSheet,
@@ -11,6 +12,20 @@ export interface CloudSheetSummary extends SheetSummaryPayload {
   ownerId: string;
   campaignId: string | null;
   updatedAt: string;
+}
+
+export interface CampaignAllyTarget {
+  sheetId: string;
+  name: string;
+  ownerId?: string;
+  level: number;
+  legacyName?: string;
+  classLabel?: string;
+  playerName?: string;
+  hpCurrent: number;
+  hpMax: number;
+  activeConditionIds: string[];
+  source: 'local' | 'cloud';
 }
 
 export interface HydratedCloudSheetRecord {
@@ -208,4 +223,132 @@ export async function linkSheetToCampaign(
   };
   await upsertCloudSheet(updated);
   return updated;
+}
+
+/**
+ * Lista fichas aliadas da campanha disponíveis como alvos de habilidades/magias.
+ * Usa a RPC `list_campaign_ally_targets` (permite que jogadores vejam colegas de mesa)
+ * e faz fallback gracioso para `fetchCampaignSheets` caso a RPC ainda não esteja publicada.
+ */
+export async function fetchCampaignAllyTargets(
+  campaignId: string
+): Promise<CampaignAllyTarget[]> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client.rpc('list_campaign_ally_targets', {
+    p_campaign_id: campaignId,
+  });
+
+  if (!error && Array.isArray(data)) {
+    return (
+      data as Array<{
+        sheet_id: string;
+        owner_id: string;
+        name: string;
+        level: number;
+        legacy_name: string;
+        class_label: string;
+        player_name: string | null;
+        hp_current: number;
+        hp_max: number;
+        active_condition_ids: string[] | null;
+      }>
+    ).map((row) => ({
+      sheetId: row.sheet_id,
+      ownerId: row.owner_id,
+      name: row.name,
+      level: row.level ?? 1,
+      legacyName: row.legacy_name ?? '—',
+      classLabel: row.class_label ?? '—',
+      playerName: row.player_name ?? undefined,
+      hpCurrent: row.hp_current ?? 0,
+      hpMax: row.hp_max ?? 0,
+      activeConditionIds: Array.isArray(row.active_condition_ids)
+        ? row.active_condition_ids
+        : [],
+      source: 'cloud' as const,
+    }));
+  }
+
+  // Fallback para Mestres ou instâncias sem a RPC nova
+  const summaries = await fetchCampaignSheets(campaignId);
+  return summaries.map((s) => ({
+    sheetId: s.id,
+    ownerId: s.ownerId,
+    name: s.name,
+    level: s.level,
+    legacyName: s.legacyName,
+    classLabel: s.classLabel,
+    playerName: s.playerName,
+    hpCurrent: s.hpCurrent,
+    hpMax: s.hpMax,
+    activeConditionIds: [],
+    source: 'cloud' as const,
+  }));
+}
+
+/**
+ * Aplica efeito ativo, cura de PV, PV/PE temporários e/ou remoção de condições
+ * diretamente em uma ficha aliada da mesma campanha na nuvem.
+ */
+export async function applyEffectToCloudCampaignSheet(params: {
+  campaignId: string;
+  targetSheetId: string;
+  effect?: ActiveEffect;
+  healHp?: number;
+  tempHp?: number;
+  tempEp?: number;
+  removeConditionIds?: string[];
+}): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.rpc('apply_campaign_sheet_effect', {
+    p_campaign_id: params.campaignId,
+    p_target_sheet_id: params.targetSheetId,
+    p_effect: params.effect ?? null,
+    p_heal_hp: params.healHp ?? 0,
+    p_temp_hp: params.tempHp ?? 0,
+    p_temp_ep: params.tempEp ?? 0,
+    p_remove_condition_ids: params.removeConditionIds ?? [],
+  });
+
+  if (!error) return;
+
+  // Fallback para o Mestre ou dono da ficha caso a RPC ainda não tenha sido migrada no banco
+  const remote = await fetchCloudSheetById(params.targetSheetId);
+  if (!remote) {
+    throw new Error(error.message);
+  }
+
+  let nextSession = { ...remote.sheet.session };
+  if (params.healHp && params.healHp > 0) {
+    nextSession.currentHp = Math.min(
+      remote.sheet.computed.maxHp,
+      nextSession.currentHp + params.healHp
+    );
+  }
+  if (params.tempHp && params.tempHp > 0) {
+    nextSession.tempHp = Math.max(nextSession.tempHp, params.tempHp);
+  }
+  if (params.tempEp && params.tempEp > 0) {
+    nextSession.tempEp = Math.max(nextSession.tempEp, params.tempEp);
+  }
+  if (params.removeConditionIds && params.removeConditionIds.length > 0) {
+    const rmSet = new Set(params.removeConditionIds);
+    nextSession.activeConditionIds = (nextSession.activeConditionIds ?? []).filter(
+      (cid) => !rmSet.has(cid)
+    );
+  }
+  if (params.effect) {
+    const currentEffects = nextSession.activeEffects ?? [];
+    const filtered = params.effect.sourceId
+      ? currentEffects.filter((e) => e.sourceId !== params.effect!.sourceId)
+      : currentEffects;
+    nextSession.activeEffects = [...filtered, params.effect];
+  }
+
+  const { sheet: recalculated } = await rulesApi.recalculateSheet({
+    ...remote.sheet,
+    session: nextSession,
+    updatedAt: new Date().toISOString(),
+  });
+  await upsertCloudSheet(recalculated, { preserveOwnerId: remote.ownerId });
 }

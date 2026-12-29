@@ -32,8 +32,12 @@ export interface ResolvedSheetRollEffects {
   extraAdvantageDice: number;
   /** Dados ou bônus extras aplicados à rolagem (ex.: Orientação +1d4) */
   bonusDice: Array<{ formula: string; label: string; effectId: string }>;
+  /** Dados de dano extra aplicáveis a ataques mágicos (ex.: Derme Catalisadora +1d6 Especial) */
+  spellExtraDamageDice: BonusDieSpec[];
   /** Efeitos com consumeOnRoll: true que foram utilizados nesta rolagem */
   consumedEffectIds: string[];
+  /** Efeitos com bonusDamageDice.consumeOnAttack: true cujo dado extra foi consumido neste ataque */
+  consumedBonusDamageEffectIds: string[];
   /** Rótulos legíveis para exibição na bandeja de dados e tooltips */
   appliedEffectLabels: string[];
 }
@@ -42,8 +46,10 @@ export interface CombinedRollResolution {
   advantage: RollAdvantageMode;
   extraAdvantageDice: number;
   bonusDice: BonusDieSpec[];
+  spellExtraDamageDice: BonusDieSpec[];
   appliedEffectLabels: string[];
   consumedEffectIds: string[];
+  consumedBonusDamageEffectIds: string[];
 }
 
 const CONDITION_ROLL_RULES: Readonly<
@@ -142,7 +148,9 @@ export function resolveRollEffectsForSheet(
   const disadvantageSources: string[] = [];
   let extraAdvantageDice = 0;
   const bonusDice: Array<{ formula: string; label: string; effectId: string }> = [];
+  const spellExtraDamageDice: BonusDieSpec[] = [];
   const consumedIds = new Set<string>();
+  const consumedBonusDamageIds = new Set<string>();
 
   const activeEffects = sheet.session.activeEffects ?? [];
 
@@ -175,6 +183,30 @@ export function resolveRollEffectsForSheet(
         label: effect.name,
         effectId: effect.id,
       });
+    }
+
+    if (query.kind === 'attack') {
+      for (const dmg of effect.bonusDamageDice ?? []) {
+        const matchesWeapon =
+          Boolean(query.isWeaponAttack) &&
+          !(dmg.meleeOnly && query.isRanged) &&
+          !(dmg.rangedOnly && !query.isRanged);
+        const matchesSpell = Boolean(query.isSpellAttack && dmg.includeSpells);
+        if (!matchesWeapon && !matchesSpell) continue;
+
+        const formula = resolveRollBonusFormula(dmg.formula, sheet);
+        if (matchesSpell) {
+          spellExtraDamageDice.push({
+            formula,
+            label: dmg.damageType
+              ? `${effect.name} (${dmg.damageType})`
+              : effect.name,
+          });
+        }
+        if (dmg.consumeOnAttack) {
+          consumedBonusDamageIds.add(effect.id);
+        }
+      }
     }
 
     if (effectApplied && effect.consumeOnRoll) {
@@ -247,13 +279,25 @@ export function resolveRollEffectsForSheet(
     appliedEffectLabels.push(`${formatted} (${bd.label})`);
   }
 
+  for (const sd of spellExtraDamageDice) {
+    const formatted =
+      sd.formula.startsWith('+') || sd.formula.startsWith('-')
+        ? sd.formula
+        : `+${sd.formula}`;
+    appliedEffectLabels.push(
+      sd.label ? `${formatted} dano (${sd.label})` : `${formatted} dano extra`
+    );
+  }
+
   return {
     effectAdvantage,
     advantageSources,
     disadvantageSources,
     extraAdvantageDice,
     bonusDice,
+    spellExtraDamageDice,
     consumedEffectIds: Array.from(consumedIds),
+    consumedBonusDamageEffectIds: Array.from(consumedBonusDamageIds),
     appliedEffectLabels,
   };
 }
@@ -316,6 +360,16 @@ export function resolveCombinedRollForSheet(
     appliedEffectLabels.push(`${formatted} (${bd.label})`);
   }
 
+  for (const sd of sheetEffects.spellExtraDamageDice) {
+    const formatted =
+      sd.formula.startsWith('+') || sd.formula.startsWith('-')
+        ? sd.formula
+        : `+${sd.formula}`;
+    appliedEffectLabels.push(
+      sd.label ? `${formatted} dano (${sd.label})` : `${formatted} dano extra`
+    );
+  }
+
   return {
     advantage,
     extraAdvantageDice:
@@ -324,8 +378,10 @@ export function resolveCombinedRollForSheet(
       formula: bd.formula,
       label: bd.label,
     })),
+    spellExtraDamageDice: sheetEffects.spellExtraDamageDice,
     appliedEffectLabels,
     consumedEffectIds: sheetEffects.consumedEffectIds,
+    consumedBonusDamageEffectIds: sheetEffects.consumedBonusDamageEffectIds,
   };
 }
 

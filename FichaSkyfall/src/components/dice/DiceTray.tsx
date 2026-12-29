@@ -512,7 +512,11 @@ export function DiceTray() {
                               <span key={idx} className="text-accent font-bold">
                                 {' '}
                                 {c.mode === 'add' ? '+' : '-'}
-                                {c.dieRoll} (Catarse)
+                                {c.dieRoll}
+                                {c.rolls && c.rolls.length > 1
+                                  ? ` [2d6: ${c.rolls.join(', ')}]`
+                                  : ''}{' '}
+                                (Catarse)
                               </span>
                             ))}
                           </p>
@@ -577,17 +581,26 @@ export function DiceTray() {
                             type="button"
                             onClick={() => handleCatharsis(item.id, 'add')}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded border border-accent/50 text-[11px] font-semibold text-accent hover:bg-accent/15 cursor-pointer"
-                            title="Intervir com 1 Ponto de Catarse (+1d6)"
+                            title={
+                              item.catharsisAdvantage
+                                ? `Intervir com 1 Ponto de Catarse com Vantagem (${item.catharsisAdvantageLabel ?? '2d6kh1'})`
+                                : 'Intervir com 1 Ponto de Catarse (+1d6)'
+                            }
                           >
-                            <Flame className="w-3 h-3" /> +1d6
+                            <Flame className="w-3 h-3" />{' '}
+                            {item.catharsisAdvantage ? '+2d6kh1' : '+1d6'}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleCatharsis(item.id, 'subtract')}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border text-[11px] font-semibold text-muted hover:text-foreground hover:bg-surface cursor-pointer"
-                            title="Intervir com 1 Ponto de Catarse (-1d6)"
+                            title={
+                              item.catharsisAdvantage
+                                ? `Intervir com 1 Ponto de Catarse com Vantagem (-${item.catharsisAdvantageLabel ?? '2d6kh1'})`
+                                : 'Intervir com 1 Ponto de Catarse (-1d6)'
+                            }
                           >
-                            -1d6
+                            {item.catharsisAdvantage ? '-2d6kh1' : '-1d6'}
                           </button>
                         </div>
                       </div>
@@ -727,6 +740,56 @@ export function DiceTray() {
                           })}
                         </div>
                       )}
+
+                      {damageAlternatives.length === 0 &&
+                        item.kind === 'attack' &&
+                        item.extraDamageDice &&
+                        item.extraDamageDice.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-border/50">
+                            {(() => {
+                              const firstExtra = item.extraDamageDice[0]!;
+                              const restExtra = item.extraDamageDice.slice(1);
+                              const preview = item.extraDamageDice
+                                .map((d) =>
+                                  item.isCriticalHit
+                                    ? doubleFormulaDice(d.formula)
+                                    : d.formula
+                                )
+                                .join(' + ');
+                              return (
+                                <button
+                                  type="button"
+                                  title={`Rolar dano adicional (${preview})`}
+                                  onClick={() => {
+                                    void roll({
+                                      label: `Dano Extra: ${item.extraDamageDice!
+                                        .map((d) => d.label ?? d.formula)
+                                        .join(' + ')}`,
+                                      kind: 'damage',
+                                      modifier: 0,
+                                      advantage: 'normal',
+                                      damageDiceFormula: firstExtra.formula,
+                                      ...(restExtra.length > 0
+                                        ? { extraDamageDice: restExtra }
+                                        : {}),
+                                      attackRollValue: effectiveAttackValue,
+                                      attackNaturalD20: item.naturalD20,
+                                      isCriticalDamage: item.isCriticalHit,
+                                    }).catch(() => {});
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-md border border-primary/45 bg-primary/10 text-primary dark:text-accent hover:bg-primary/20 px-2.5 py-1.5 text-xs font-bold transition cursor-pointer"
+                                >
+                                  <Swords className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    {item.isCriticalHit
+                                      ? `Rolar Dano Extra Crítico (${preview})`
+                                      : `Rolar Dano Extra (${preview})`}
+                                  </span>
+                                </button>
+                              );
+                            })()}
+                          </div>
+                        )}
                     </div>
                   );
                 })
