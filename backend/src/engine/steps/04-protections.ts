@@ -109,6 +109,16 @@ export function computeProtectionsStep(
   let physicalDamageReduction = 0;
   let armorArcanePenaltyEp = 0;
 
+  const isNacarItem = (item?: { name: string; descriptors?: string[] }): boolean =>
+    Boolean(
+      item &&
+        ((item.descriptors ?? []).some((d) => {
+          const up = d.trim().toUpperCase();
+          return up === 'NÁCAR' || up === 'NACAR';
+        }) ||
+          /\bn[aá]car\b/i.test(item.name))
+    );
+
   const wornArmor = getItemByInstanceId(sheet.inventory, sheet.equippedArmorId);
   if (wornArmor) {
     const armorRd =
@@ -122,8 +132,10 @@ export function computeProtectionsStep(
       physicalDamageReduction += armorRd;
       rdBreakdown.push({ label: wornArmor.name, value: armorRd });
     }
-    // Penalidade arcana aplica enquanto veste armadura/escudo (p. 268)
-    armorArcanePenaltyEp += armorRd;
+    // Penalidade arcana aplica enquanto veste armadura/escudo (p. 268), exceto material Nácar
+    if (!isNacarItem(wornArmor)) {
+      armorArcanePenaltyEp += armorRd;
+    }
   }
 
   const shield = getItemByInstanceId(sheet.inventory, sheet.equippedShieldId);
@@ -139,7 +151,9 @@ export function computeProtectionsStep(
       physicalDamageReduction += shieldRd;
       rdBreakdown.push({ label: shield.name, value: shieldRd });
     }
-    armorArcanePenaltyEp += shieldRd;
+    if (!isNacarItem(shield)) {
+      armorArcanePenaltyEp += shieldRd;
+    }
   }
 
   // Herança Magiprotetor (Kishin) ignora penalidade arcana de armadura

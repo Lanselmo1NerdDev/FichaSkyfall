@@ -117,6 +117,105 @@ describe('LegacyStep — descrição completa do legado ao selecionar', () => {
       expect(heritageBtn.getAttribute('aria-pressed')).toBe('false');
     }
   });
+
+  it('bloqueia talentos exclusivos de outra herança (ex.: Bolota Devastadora apenas para Bufonin)', () => {
+    render(<LegacyStepHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Anuro/i }));
+    const bolotaBtn = () =>
+      screen.getByRole('button', { name: /Bolota Devastadora/i }) as HTMLButtonElement;
+    const dermeBtn = () =>
+      screen.getByRole('button', { name: /Derme Catalisadora/i }) as HTMLButtonElement;
+
+    // Sem herança selecionada, talentos exclusivos de herança ficam bloqueados
+    expect(bolotaBtn().disabled).toBe(true);
+    expect(dermeBtn().disabled).toBe(true);
+
+    // Ao escolher Ranin, Derme Catalisadora libera e Bolota Devastadora continua bloqueada
+    const heritagesList = screen.getByLabelText('Heranças de Anuro');
+    fireEvent.click(within(heritagesList).getByRole('button', { name: /Ranin/i }));
+    expect(bolotaBtn().disabled).toBe(true);
+    expect(dermeBtn().disabled).toBe(false);
+
+    // Ao trocar para Bufonin, Bolota Devastadora libera e Derme Catalisadora bloqueia
+    fireEvent.click(within(heritagesList).getByRole('button', { name: /Bufonin/i }));
+    expect(bolotaBtn().disabled).toBe(false);
+    expect(dermeBtn().disabled).toBe(true);
+  });
+
+  it('exibe seletores de perícias (Arcanum de Khulan) e de truque mágico (Arcanum de Fofuxa) nas heranças de Draco', () => {
+    render(<LegacyStepHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Draco/i }));
+    const heritagesList = screen.getByLabelText('Heranças de Draco');
+
+    // Escamas Brancas (Khulan) -> escolhe 2 perícias dentre Arcanismo, Cultura, Doutrinas e Diplomacia
+    fireEvent.click(within(heritagesList).getByRole('button', { name: /Escamas Brancas/i }));
+    const khulanBox = screen.getByLabelText(/Arcanum de Khulan/i);
+    expect(within(khulanBox).getByText(/0\/2/)).toBeTruthy();
+    fireEvent.click(within(khulanBox).getByRole('button', { name: /Arcanismo/i }));
+    fireEvent.click(within(khulanBox).getByRole('button', { name: /Diplomacia/i }));
+    expect(within(khulanBox).getByText(/2\/2/)).toBeTruthy();
+    expect(
+      (within(khulanBox).getByRole('button', { name: /Cultura/i }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    // Escamas Azuis (Fofuxa) -> escolhe 1 truque mágico
+    fireEvent.click(within(heritagesList).getByRole('button', { name: /Escamas Azuis/i }));
+    const fofuxaBox = screen.getByLabelText(/Arcanum de Fofuxa/i);
+    expect(within(fofuxaBox).getByText(/0\/1/)).toBeTruthy();
+    fireEvent.click(within(fofuxaBox).getByRole('button', { name: /^Luz\b/i }));
+    expect(within(fofuxaBox).getByText(/1\/1/)).toBeTruthy();
+  });
+
+  it('exibe seletor de 2 perícias para Adaptável (Elfe)', () => {
+    render(<LegacyStepHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Elfe/i }));
+    const adaptavelBox = screen.getByLabelText(/Adaptável \(Elfe\)/i);
+    expect(within(adaptavelBox).getByText(/0\/2/)).toBeTruthy();
+    fireEvent.click(within(adaptavelBox).getByRole('button', { name: /Arcanismo/i }));
+    fireEvent.click(within(adaptavelBox).getByRole('button', { name: /Cultura/i }));
+    expect(within(adaptavelBox).getByText(/2\/2/)).toBeTruthy();
+    expect(
+      (within(adaptavelBox).getByRole('button', { name: /Furtividade/i }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+  });
+
+  it('exibe seletor de Estilo de Combate e proficiência de armas para Corte do Inverno (Elfe)', () => {
+    render(<LegacyStepHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Elfe/i }));
+    const heritagesBox = screen.getByLabelText(/Heranças de Elfe/i);
+    fireEvent.click(within(heritagesBox).getByRole('button', { name: /Corte do Inverno/i }));
+
+    const styleBox = screen.getByLabelText(/Estilo Marcial — Estilo de Combate/i);
+    expect(within(styleBox).getByText(/0\/1/)).toBeTruthy();
+    fireEvent.click(within(styleBox).getByRole('button', { name: /Combate com Uma Arma/i }));
+    expect(within(styleBox).getByText(/1\/1/)).toBeTruthy();
+
+    const weaponsBox = screen.getByLabelText(/Estilo Marcial — Proficiência em Armas/i);
+    expect(within(weaponsBox).getByText(/0\/2/)).toBeTruthy();
+  });
+
+  it('exibe seletores de 2 Aptidões e Armaduras Leves/1 Arma Regional para Sem-Corte (Elfe)', () => {
+    render(<LegacyStepHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Elfe/i }));
+    const heritagesBox = screen.getByLabelText(/Heranças de Elfe/i);
+    fireEvent.click(within(heritagesBox).getByRole('button', { name: /Sem-Corte/i }));
+
+    const aptBox = screen.getByLabelText(/Treinamento do Povo Comum — Aptidões/i);
+    expect(within(aptBox).getByText(/0\/2/)).toBeTruthy();
+    fireEvent.click(within(aptBox).getByRole('button', { name: /^Alquimia$/i }));
+    fireEvent.click(within(aptBox).getByRole('button', { name: /^Culinária$/i }));
+    expect(within(aptBox).getByText(/2\/2/)).toBeTruthy();
+
+    const profBox = screen.getByLabelText(/Treinamento do Povo Comum — Proficiência/i);
+    fireEvent.click(within(profBox).getByRole('button', { name: /1 Arma Regional/i }));
+    expect(within(profBox).getByText(/Escolha 1 arma regional/i)).toBeTruthy();
+  });
 });
 
 function makeMockEvaluation(state: CreationWizardState): WizardEvaluationResult {

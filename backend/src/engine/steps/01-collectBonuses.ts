@@ -44,6 +44,20 @@ export function collectSheetBonuses(sheet: SkyfallSheet): SheetBonus[] {
     }
   }
 
+  // Estilo de Combate concedido por Herança (ex.: Corte do Inverno — funciona em qualquer classe e acumula com o do Combatente)
+  if (
+    sheet.heritageFightingStyleId &&
+    sheet.heritageFightingStyleId !== sheet.fightingStyleId
+  ) {
+    const combatente = dataRegistry.getClassById('combatente');
+    const heritageStyle = combatente?.subChoices?.options.find(
+      (o) => o.id === sheet.heritageFightingStyleId
+    );
+    if (heritageStyle?.sheetBonuses) {
+      bonuses.push(...heritageStyle.sheetBonuses);
+    }
+  }
+
   // Trilhas
   for (const pathId of sheet.pathIds) {
     const path = dataRegistry.getPathById(pathId);

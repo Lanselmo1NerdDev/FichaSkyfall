@@ -9,10 +9,13 @@ import type {
   ActiveEffectSpecialMovement,
   AttributeKey,
   ClassId,
+  ComputedAttack,
   CustomEffectTemplate,
   DamageType,
+  InventoryItem,
   SkillId,
   SkyfallSheet,
+  SpellcastingAttributeKey,
   SpellDefinition,
   StatModifierTarget,
   TalentDefinition,
@@ -69,7 +72,79 @@ export interface ActiveEffectEnhancement {
   consumeOnRoll?: boolean;
   extraBadges?: string[];
   tempHpGranted?: number;
+  /** Fórmula de dados de cura de PV rolados ao usar (ex.: "1d6", "2d6") */
+  healDiceFormula?: string;
+  /** Condições removidas da ficha do alvo ao aplicar o efeito (ex.: ["envenenado"]) */
+  removeConditionIds?: string[];
+  /** Sobrescreve campos do ataque instantâneo (ex.: dano 2d6 -> 3d6 e nota de efeito) */
+  instantAttackPatch?: Partial<CatalogInstantAttackConfig>;
   unlockRule?: ActiveEffectEnhancementRule;
+}
+
+export type ActiveEffectTargetMode = 'self_only' | 'choose_target';
+
+export type SecondaryWeaponAttackMode = 'unequipped_light';
+
+export interface SecondaryWeaponCandidate {
+  item: InventoryItem;
+  attack: ComputedAttack;
+  /** Fórmula de dano de ataque secundário (sem somar atributo positivo, salvo Combate com Duas Armas) */
+  secondaryDamageFormula: string;
+  addsAttributeToDamage: boolean;
+  /** True quando o item empilhado está equipado em uma mão, mas há cópia(s) extra(s) na mochila */
+  isExtraCopy: boolean;
+}
+
+export interface CatalogInstantAttackConfig {
+  kind: 'spell' | 'weapon';
+  attributeMode: 'spellcasting_or_highest_mental' | AttributeKey;
+  alwaysProficient?: boolean;
+  /** Quando definido, herda ataque, dano, Ampliar e dados extras de um ataque natural já calculado em `computed.attacks` */
+  useNaturalAttackId?: string;
+  /** Quando o personagem possui este talento, o dado de dano base d6 do ataque muda automaticamente para d8 (sem alterar dados extras de herança) */
+  upgradeDieToD8TalentId?: string;
+  damageFormula?: string;
+  damageType?: DamageType;
+  damageTypeFromDracoHeritage?: boolean;
+  /** Dados extras adicionais (ex.: +1d6 da modificação Sangue da Herança, que permanece d6 mesmo com Sopro Aprimorado) */
+  extraDamageDice?: ComputedAttack['extraDamageDice'];
+  note?: string;
+}
+
+export interface CatalogAreaShapeChoice {
+  id: string;
+  label: string;
+  shortLabel: string;
+  note: string;
+  requiredTalentId?: string;
+}
+
+export interface ResolvedInstantAttack {
+  kind: 'spell' | 'weapon';
+  attribute: AttributeKey;
+  attackBonus: number;
+  isProficient: boolean;
+  damageFormula?: string;
+  damageType?: DamageType;
+  amplifyNote?: string;
+  amplifyThreshold?: number;
+  amplifyBonusDice?: string;
+  extraDamageDice?: ComputedAttack['extraDamageDice'];
+  note?: string;
+}
+
+export interface AbilityUsesLimitConfig {
+  mode: 'proficiency' | 'fixed';
+  fixedValue?: number;
+  /** Descrição curta do ciclo de recarga (ex.: "por cidade", "por descanso longo", "por cena") */
+  resetLabel: string;
+}
+
+export interface AbilityUsesState {
+  max: number;
+  used: number;
+  remaining: number;
+  resetLabel: string;
 }
 
 export interface CatalogActiveEffectSpec {
@@ -80,8 +155,22 @@ export interface CatalogActiveEffectSpec {
   description: string;
   duration?: string;
   epCost: number;
-  /** Se true, apenas gasta PE / aplica efeito instantâneo (PV/PE temp) sem permanecer em Efeitos Ativos */
+  /** Contador de usos limitados da habilidade/talento (ex.: Eu Tenho ume Parente = proficiência por cidade) */
+  usesLimit?: AbilityUsesLimitConfig;
+  /** Se true, apenas gasta PE / aplica efeito instantâneo (PV/PE temp/cura/condições) sem permanecer em Efeitos Ativos */
   instantOnly?: boolean;
+  /** Define se o usuário deve escolher em quem aplicar (você mesmo, aliado da campanha ou outro alvo) em vez de aplicar direto em si */
+  targetMode?: ActiveEffectTargetMode;
+  /** Quando definido, permite escolher uma arma compatível no modal para rolar um ataque secundário imediato */
+  secondaryWeaponAttackMode?: SecondaryWeaponAttackMode;
+  /** Quando definido, usar esta habilidade rola um ataque imediato no Dice Tray (e aparece na aba Ataques se causar dano) */
+  instantAttack?: CatalogInstantAttackConfig;
+  /** Opções de formato/área selecionáveis no modal (ex.: Cone / Esfera 3 m / Linha 9 m com Sopro Dracônico Aprimorado) */
+  areaShapeChoices?: CatalogAreaShapeChoice[];
+  /** Exige que outro efeito (pelo `sourceId`) já esteja ativo na ficha para poder usar/ativar */
+  requiredActiveEffectSourceId?: string;
+  /** Rótulo amigável do efeito pré-requisito (ex.: "Inflar") */
+  requiredActiveEffectLabel?: string;
   /** Aplica penalidade arcana de armadura ao conjurar magia (camada superficial+) */
   isArcaneSpell?: boolean;
   bonuses: ActiveEffectBonus[];
@@ -89,6 +178,7 @@ export interface CatalogActiveEffectSpec {
   rollBonuses?: ActiveEffectRollBonus[];
   bonusDamageDice?: ActiveEffectBonusDamage[];
   grantedConditionIds?: string[];
+  removeConditionIds?: string[];
   displacementMultiplier?: number;
   minPhysicalProtection?: number;
   specialMovements?: ActiveEffectSpecialMovement[];
@@ -100,6 +190,7 @@ export interface CatalogActiveEffectSpec {
   tempHpGranted?: number;
   tempHpFromClassLevel?: ClassId;
   tempEpFromProficiency?: boolean;
+  healDiceFormula?: string;
   /** Rótulo da versão base quando houver opções de aumento */
   baseOptionLabel?: string;
   /** Opções de aumento/modificação liberáveis por nível, trilha avançada, talento, deusa ou limite de modificação */
@@ -345,43 +436,58 @@ const CATALOG_EFFECTS_BY_ID: Record<
     sourceKind: 'ability',
     name: 'Produzir Soro',
     description:
-      'Cura condição Envenenado ou reduz doença em 1 nível. Com o talento Soro Restaurador, pode gastar +1 PE (repetível) para curar +1d6 PV.',
+      'Cura condição Envenenado ou reduz doença em 1 nível no alvo tocado. Com o talento Soro Restaurador, pode gastar +1 PE (repetível) para curar +1d6 PV.',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
+    targetMode: 'choose_target',
+    removeConditionIds: ['envenenado'],
     bonuses: [],
-    baseOptionLabel: 'Soro base (cura Envenenado ou reduz doença em 1 nível)',
+    baseOptionLabel: 'Soro base (remove Envenenado ou reduz doença em 1 nível)',
     enhancements: [
       {
         id: 'soro-1d6',
-        label: 'Soro Restaurador (+1d6 PV curados)',
+        label: 'Soro Restaurador (+1 PE: cura +1d6 PV)',
         nameSuffix: '+1d6 PV',
         extraEpCost: 1,
-        description: 'Cura Envenenado/doença e recupera +1d6 PV.',
+        healDiceFormula: '1d6',
+        description: 'Remove Envenenado/reduz doença em 1 nível e recupera 1d6 PV.',
         unlockRule: { requiredTalentId: 'anuro-soro-restaurador' },
       },
       {
         id: 'soro-2d6',
-        label: 'Soro Restaurador (+2d6 PV curados)',
+        label: 'Soro Restaurador (+2 PE: cura +2d6 PV)',
         nameSuffix: '+2d6 PV',
         extraEpCost: 2,
-        description: 'Cura Envenenado/doença e recupera +2d6 PV.',
+        healDiceFormula: '2d6',
+        description: 'Remove Envenenado/reduz doença em 1 nível e recupera 2d6 PV.',
         unlockRule: { requiredTalentId: 'anuro-soro-restaurador' },
       },
       {
         id: 'soro-3d6',
-        label: 'Soro Restaurador (+3d6 PV curados)',
+        label: 'Soro Restaurador (+3 PE: cura +3d6 PV)',
         nameSuffix: '+3d6 PV',
         extraEpCost: 3,
-        description: 'Cura Envenenado/doença e recupera +3d6 PV.',
+        healDiceFormula: '3d6',
+        description: 'Remove Envenenado/reduz doença em 1 nível e recupera 3d6 PV.',
         unlockRule: { requiredTalentId: 'anuro-soro-restaurador' },
       },
       {
         id: 'soro-4d6',
-        label: 'Soro Restaurador (+4d6 PV curados)',
+        label: 'Soro Restaurador (+4 PE: cura +4d6 PV)',
         nameSuffix: '+4d6 PV',
         extraEpCost: 4,
-        description: 'Cura Envenenado/doença e recupera +4d6 PV.',
+        healDiceFormula: '4d6',
+        description: 'Remove Envenenado/reduz doença em 1 nível e recupera 4d6 PV.',
+        unlockRule: { requiredTalentId: 'anuro-soro-restaurador' },
+      },
+      {
+        id: 'soro-5d6',
+        label: 'Soro Restaurador (+5 PE: cura +5d6 PV)',
+        nameSuffix: '+5d6 PV',
+        extraEpCost: 5,
+        healDiceFormula: '5d6',
+        description: 'Remove Envenenado/reduz doença em 1 nível e recupera 5d6 PV.',
         unlockRule: { requiredTalentId: 'anuro-soro-restaurador' },
       },
     ],
@@ -390,18 +496,20 @@ const CATALOG_EFFECTS_BY_ID: Record<
     sourceKind: 'talent',
     name: 'Esfera Anuri da Destruição',
     description:
-      'Enquanto inflado, não provoca ataques de oportunidade e realiza ataque livre ao passar por inimigos.',
+      'Ação (enquanto inflado): seu movimento não provoca ataques de oportunidade e você pode realizar um ataque corpo a corpo ao passar por inimigos.',
     duration: 'Até o fim do turno',
     epCost: 1,
+    requiredActiveEffectSourceId: 'anuro-bufonin-inflar',
+    requiredActiveEffectLabel: 'Inflar',
     bonuses: [],
-    extraBadges: ['Sem Ataque de Oportunidade'],
+    extraBadges: ['Sem Ataque de Oportunidade', 'Requer Inflar'],
   },
   'anuro-derme-catalisadora': {
     sourceKind: 'talent',
     name: 'Derme Catalisadora de Elementos',
     description:
-      'Resistência ao elemento sofrido e +1d6 ESPECIAL no próximo ataque.',
-    duration: 'Até o próximo ataque',
+      'Resistência ao elemento sofrido pela cena e +1d6 ESPECIAL no próximo ataque (arma ou magia; apenas o dado extra é consumido ao atacar).',
+    duration: 'Uma cena',
     epCost: 1,
     bonuses: [
       {
@@ -409,12 +517,21 @@ const CATALOG_EFFECTS_BY_ID: Record<
         modifier: { type: 'Fixed', value: 1 },
       },
     ],
-    bonusDamageDice: [{ formula: '1d6', damageType: 'Especial' }],
-    baseOptionLabel: 'Elemento Ácido (Resistência a Ácido + 1d6 Especial)',
+    bonusDamageDice: [
+      {
+        formula: '1d6',
+        damageType: 'Especial',
+        includeSpells: true,
+        consumeOnAttack: true,
+      },
+    ],
+    baseOptionLabel:
+      'Elemento Ácido (Resistência a Ácido pela cena + 1d6 Especial no próximo ataque)',
     enhancements: [
       {
         id: 'derme-eletrico',
-        label: 'Elemento Elétrico (Resistência a Elétrico + 1d6 Especial)',
+        label:
+          'Elemento Elétrico (Resistência a Elétrico pela cena + 1d6 Especial no próximo ataque)',
         nameSuffix: 'Elétrico',
         extraEpCost: 0,
         replaceBonuses: true,
@@ -427,7 +544,8 @@ const CATALOG_EFFECTS_BY_ID: Record<
       },
       {
         id: 'derme-gelido',
-        label: 'Elemento Gélido (Resistência a Gélido + 1d6 Especial)',
+        label:
+          'Elemento Gélido (Resistência a Gélido pela cena + 1d6 Especial no próximo ataque)',
         nameSuffix: 'Gélido',
         extraEpCost: 0,
         replaceBonuses: true,
@@ -440,7 +558,8 @@ const CATALOG_EFFECTS_BY_ID: Record<
       },
       {
         id: 'derme-igneo',
-        label: 'Elemento Ígneo (Resistência a Ígneo + 1d6 Especial)',
+        label:
+          'Elemento Ígneo (Resistência a Ígneo pela cena + 1d6 Especial no próximo ataque)',
         nameSuffix: 'Ígneo',
         extraEpCost: 0,
         replaceBonuses: true,
@@ -457,19 +576,197 @@ const CATALOG_EFFECTS_BY_ID: Record<
     sourceKind: 'talent',
     name: 'Deslocamento Perigoso (Ataque)',
     description:
-      'Durante deslocamento especial (natação/escalada/salto), seus ataques causam +1d8 de dano adicional.',
-    duration: 'Durante deslocamento especial',
+      'Durante deslocamento especial (natação/escalada/salto), seu próximo ataque (arma ou magia) causa +1d8 de dano adicional.',
+    duration: 'Próximo ataque',
     epCost: 0,
     bonuses: [],
-    bonusDamageDice: [{ formula: '1d8', label: '+1d8 (Desloc. Especial)' }],
+    bonusDamageDice: [
+      {
+        formula: '1d8',
+        includeSpells: true,
+        consumeOnAttack: true,
+        label: '+1d8 (Desloc. Especial — próximo ataque)',
+      },
+    ],
+  },
+  'anuro-linguada-mortal': {
+    sourceKind: 'talent',
+    name: 'Linguada Mortal',
+    description:
+      'Ação Livre (+2 PE nas ações de Língua Versátil, 1×/turno): saca e realiza um ataque secundário com uma arma LEVE que não esteja equipada.',
+    duration: 'Instantânea',
+    epCost: 2,
+    instantOnly: true,
+    secondaryWeaponAttackMode: 'unequipped_light',
+    bonuses: [],
   },
   'draco-sangue-draconico': {
     sourceKind: 'ability',
     name: 'Sopro Dracônico',
-    description: 'Sopro elemental em cone/área (2d6 do elemento da herança).',
+    description:
+      'Sopro elemental em cone/área com proficiência garantida (2d6 de dano do elemento da herança; erro metade).',
     duration: 'Instantânea',
     epCost: 1,
     instantOnly: true,
+    baseOptionLabel: 'Sopro Dracônico base (2d6 do elemento da herança · erro metade)',
+    instantAttack: {
+      kind: 'spell',
+      attributeMode: 'spellcasting_or_highest_mental',
+      alwaysProficient: true,
+      upgradeDieToD8TalentId: 'draco-sopro-aprimorado',
+      damageFormula: '2d6',
+      damageTypeFromDracoHeritage: true,
+      note: 'Cone/Área · Erro: metade do dano',
+    },
+    areaShapeChoices: [
+      {
+        id: 'cone',
+        label: 'Cone padrão (+0 PE)',
+        shortLabel: 'Cone',
+        note: 'Cone · Erro: metade do dano',
+      },
+      {
+        id: 'esfera',
+        label: '+0 PE [MUDA] Alcance 9 m (6 q) · Esfera de 3 m (2 q) de raio',
+        shortLabel: 'Esfera 3 m (9 m)',
+        note: 'Alcance 9 m (6 q) · Esfera de 3 m (2 q) de raio · Erro: metade do dano',
+        requiredTalentId: 'draco-sopro-aprimorado',
+      },
+      {
+        id: 'linha',
+        label: '+0 PE [MUDA] Linha de 9 m (6 q) de comprimento',
+        shortLabel: 'Linha 9 m',
+        note: 'Linha de 9 m (6 q) de comprimento · Erro: metade do dano',
+        requiredTalentId: 'draco-sopro-aprimorado',
+      },
+    ],
+    bonuses: [],
+    enhancements: [
+      {
+        id: 'draco-sangue-eletrico',
+        label:
+          'Sangue Elétrico (+1 PE: +1d6 Elétrico [2d6+1d6] e pode movimentar 1 criatura afetada dentro do alcance)',
+        nameSuffix: 'Sangue Elétrico',
+        extraEpCost: 1,
+        instantAttackPatch: {
+          extraDamageDice: [
+            { formula: '1d6', damageType: 'Elétrico', sourceName: 'Sangue Elétrico' },
+          ],
+          note: 'Cone/Área · Erro: metade do dano · Move 1 criatura afetada para outro ponto dentro do alcance',
+        },
+        extraBadges: ['2d6+1d6 Elétrico', 'Move 1 criatura na área'],
+        unlockRule: {
+          requiredHeritageId: 'draco-azuis',
+          respectModLimit: true,
+        },
+      },
+      {
+        id: 'draco-sangue-necrotico',
+        label:
+          'Sangue Necrótico (+1 PE: Acerto +1d6 Necrótico [2d6+1d6] e deixa 1 alvo Envenenado até o começo do seu próximo turno)',
+        nameSuffix: 'Sangue Necrótico',
+        extraEpCost: 1,
+        instantAttackPatch: {
+          extraDamageDice: [
+            { formula: '1d6', damageType: 'Necrótico', sourceName: 'Sangue Necrótico' },
+          ],
+          note: 'Cone/Área · Erro: metade do dano · Acerto: deixa 1 criatura alvo Envenenada até o começo do seu próximo turno',
+        },
+        extraBadges: ['2d6+1d6 Necrótico', 'Alvo Envenenado (acerto)'],
+        unlockRule: {
+          requiredHeritageId: 'draco-pretas',
+          respectModLimit: true,
+        },
+      },
+      {
+        id: 'draco-sangue-frio',
+        label:
+          'Sangue Frio (+1 PE: Acerto +1d6 Gélido [2d6+1d6] e deixa 1 alvo Desprotegido (DES) contra o próximo ATAQUE)',
+        nameSuffix: 'Sangue Frio',
+        extraEpCost: 1,
+        instantAttackPatch: {
+          extraDamageDice: [
+            { formula: '1d6', damageType: 'Gélido', sourceName: 'Sangue Frio' },
+          ],
+          note: 'Cone/Área · Erro: metade do dano · Acerto: deixa 1 criatura alvo Desprotegida (DES) contra o próximo ATAQUE',
+        },
+        extraBadges: ['2d6+1d6 Gélido', 'Desprotegido (DES) no próximo ataque'],
+        unlockRule: {
+          requiredHeritageId: 'draco-brancas',
+          respectModLimit: true,
+        },
+      },
+      {
+        id: 'draco-sangue-acido',
+        label:
+          'Sangue Ácido (+1 PE: Acerto +1d6 Ácido [2d6+1d6] e deixa 1 alvo Desprotegido (CON) até o começo do seu próximo turno)',
+        nameSuffix: 'Sangue Ácido',
+        extraEpCost: 1,
+        instantAttackPatch: {
+          extraDamageDice: [
+            { formula: '1d6', damageType: 'Ácido', sourceName: 'Sangue Ácido' },
+          ],
+          note: 'Cone/Área · Erro: metade do dano · Acerto: deixa 1 criatura alvo Desprotegida (CON) até o começo do seu próximo turno',
+        },
+        extraBadges: ['2d6+1d6 Ácido', 'Alvo Desprotegido (CON)'],
+        unlockRule: {
+          requiredHeritageId: 'draco-verdes',
+          respectModLimit: true,
+        },
+      },
+      {
+        id: 'draco-sangue-igneo',
+        label:
+          'Sangue Ígneo (+1 PE: Acerto +1d6 Ígneo [2d6+1d6] e deixa 1 alvo Em Chamas)',
+        nameSuffix: 'Sangue Ígneo',
+        extraEpCost: 1,
+        instantAttackPatch: {
+          extraDamageDice: [
+            { formula: '1d6', damageType: 'Ígneo', sourceName: 'Sangue Ígneo' },
+          ],
+          note: 'Cone/Área · Erro: metade do dano · Acerto: deixa 1 criatura alvo Em Chamas',
+        },
+        extraBadges: ['2d6+1d6 Ígneo', 'Alvo Em Chamas (acerto)'],
+        unlockRule: {
+          requiredHeritageId: 'draco-vermelhas',
+          respectModLimit: true,
+        },
+      },
+    ],
+  },
+  'draco-frenesi': {
+    sourceKind: 'talent',
+    name: 'Frenesi Dracônico',
+    description:
+      'Modificação (+2 PE [ADICIONA]) em ataques com o descritor ARMA: após o ataque, realiza um Ataque Corpo a Corpo com suas Armas Dracônicas como ação livre causando dano do elemento da sua herança.',
+    duration: 'Instantânea',
+    epCost: 2,
+    instantOnly: true,
+    instantAttack: {
+      kind: 'weapon',
+      useNaturalAttackId: 'natural-draco-armas-draconicas',
+      attributeMode: 'FOR',
+      alwaysProficient: true,
+      damageFormula: '1d6',
+      damageTypeFromDracoHeritage: true,
+      note: 'Ação Livre após ataque com ARMA · Armas Dracônicas com dano do tipo da herança',
+    },
+    bonuses: [],
+  },
+  'draco-presenca': {
+    sourceKind: 'ability',
+    name: 'Impor Presença Dracônica',
+    description:
+      'Reação (1 PE, gatilho: você joga iniciativa) · 9 m (6 q) · criaturas à sua escolha · Ataque mágico vs CAR (proficiente). Acerto: alvo fica Amedrontado até o final do seu primeiro turno.',
+    duration: 'Instantânea',
+    epCost: 1,
+    instantOnly: true,
+    instantAttack: {
+      kind: 'spell',
+      attributeMode: 'spellcasting_or_highest_mental',
+      alwaysProficient: true,
+      note: 'Reação (gatilho: jogar iniciativa) · 9 m (6 q) · Mágico vs CAR · Acerto: Amedrontado até o final do seu 1º turno',
+    },
     bonuses: [],
   },
   // === EXPANSÃO: SINFONIA DO SANGUE MACABRO (37:34) ===
@@ -690,9 +987,13 @@ const CATALOG_EFFECTS_BY_ID: Record<
     sourceKind: 'talent',
     name: 'Eu Tenho ume Parente',
     description:
-      'Vantagem no próximo teste social, de desafio ou de exploração em cidades (usos = bônus de proficiência).',
+      'Sempre há ume parente pronte para te ajudar quando você chega em uma cidade. Durante cenas de interação social, desafio ou exploração, você pode escolher ter vantagem em testes graças a essa pessoa famosa (usos = bônus de proficiência).',
     duration: 'Próximo teste',
     epCost: 0,
+    usesLimit: {
+      mode: 'proficiency',
+      resetLabel: 'por cidade',
+    },
     bonuses: [],
     consumeOnRoll: true,
     rollModifiers: [
@@ -2303,12 +2604,68 @@ const ALLY_BUFF_PRESET_IDS: readonly string[] = [
   'elfe-voz-saal',
 ];
 
+/**
+ * Habilidades e magias cujo efeito pode ser aplicado em você mesmo, em um aliado da
+ * campanha ou em um alvo externo (nunca ativam automaticamente no próprio conjurador).
+ */
+const TARGETABLE_EFFECT_IDS = new Set<string>([
+  'anuro-ranin-soro',
+  'elfe-voz-saal',
+  'kishin-lideranca-inspirar',
+  'barreira-de-protecao',
+  'orientacao',
+  'resistencia-de-ruedim',
+  'sorriso-de-sa-al',
+  'inspiracao-heroica',
+  'pele-casca',
+  'forca-anuro',
+  'arma-elemental',
+  'aspecto-aracnoide',
+  'invisibilidade-da-testemunha',
+  'pele-de-urodelo',
+  'velocidade-de-enoch',
+  'po-ruidoso-catalisado',
+  'seraph-da-guarda',
+  'regeneracao-de-mirandinha',
+  'queda-suave',
+]);
+
+/**
+ * Talentos que existem apenas como modificação/aprimoramento dentro de outra habilidade
+ * do catálogo (para não gerar botão duplicado pelo fallback de regex em `buildEffectSpecFromTalent`).
+ */
+const TALENT_IDS_USED_AS_ENHANCEMENTS = new Set<string>(
+  Object.values(CATALOG_EFFECTS_BY_ID).flatMap((entry) => [
+    ...(entry.enhancements ?? [])
+      .map((enh) => enh.unlockRule?.requiredTalentId)
+      .filter((id): id is string => Boolean(id)),
+    ...(entry.areaShapeChoices ?? [])
+      .map((shape) => shape.requiredTalentId)
+      .filter((id): id is string => Boolean(id)),
+    ...(entry.instantAttack?.upgradeDieToD8TalentId
+      ? [entry.instantAttack.upgradeDieToD8TalentId]
+      : []),
+  ])
+);
+
+function resolveTargetMode(
+  id: string,
+  explicit?: ActiveEffectTargetMode
+): ActiveEffectTargetMode | undefined {
+  if (explicit) return explicit;
+  return TARGETABLE_EFFECT_IDS.has(id) ? 'choose_target' : undefined;
+}
+
 export function getCatalogActiveEffectSpec(
   id: string
 ): CatalogActiveEffectSpec | undefined {
   const entry = CATALOG_EFFECTS_BY_ID[id];
   if (!entry) return undefined;
-  return { sourceId: id, ...entry };
+  return {
+    sourceId: id,
+    ...entry,
+    targetMode: resolveTargetMode(id, entry.targetMode),
+  };
 }
 
 export function buildEffectSpecFromAbility(
@@ -2321,6 +2678,7 @@ export function buildEffectSpecFromAbility(
       sourceId: ability.id,
       sourceLabel,
       ...preset,
+      targetMode: resolveTargetMode(ability.id, preset.targetMode),
       epCost: typeof ability.epCost === 'number' ? ability.epCost : preset.epCost,
     };
   }
@@ -2356,6 +2714,7 @@ export function buildEffectSpecFromTalent(
       sourceId: talent.id,
       sourceLabel: `Talento (${talent.sourceType})`,
       ...preset,
+      targetMode: resolveTargetMode(talent.id, preset.targetMode),
     };
   }
 
@@ -2366,10 +2725,22 @@ export function buildEffectSpecFromTalent(
     );
   }
 
-  // Detecta talentos com custo explícito em PE na descrição (ex: "+1 PE", "2 PE")
-  const peMatch = talent.description.match(/\+?(\d+)\s*PE\b/i);
-  if (peMatch?.[1]) {
-    const epCost = Number.parseInt(peMatch[1], 10);
+  // Talentos que apenas desbloqueiam modificações em outra habilidade não devem gerar botão duplicado
+  if (TALENT_IDS_USED_AS_ENHANCEMENTS.has(talent.id)) {
+    return undefined;
+  }
+
+  // Detecta talentos com custo explícito em PE na descrição (ignora reduções negativas como "-1 PE")
+  const peRegex = /([+-]?)\s*(\d+)\s*PE\b/gi;
+  let peMatch: RegExpExecArray | null = null;
+  let candidate: RegExpExecArray | null;
+  while ((candidate = peRegex.exec(talent.description)) !== null) {
+    if (candidate[1] === '-') continue;
+    peMatch = candidate;
+    break;
+  }
+  if (peMatch?.[2]) {
+    const epCost = Number.parseInt(peMatch[2], 10);
     const hasDuration = /cena|turno|rodada|enquanto/i.test(talent.description);
     return {
       sourceId: talent.id,
@@ -2396,6 +2767,7 @@ export function buildEffectSpecFromSpell(
       sourceId: spell.id,
       sourceLabel: `Magia (${spell.layer})`,
       ...preset,
+      targetMode: resolveTargetMode(spell.id, preset.targetMode),
       epCost: spell.epCost,
       isArcaneSpell: spell.layer !== 'truque',
     };
@@ -2532,6 +2904,13 @@ function mergeEnhancementIntoSpec(
     ])
   );
 
+  const mergedRemoveConditions = Array.from(
+    new Set([
+      ...(baseSpec.removeConditionIds ?? []),
+      ...(enh.removeConditionIds ?? []),
+    ])
+  );
+
   const mergedSpecialMovements = [
     ...(baseSpec.specialMovements ?? []),
     ...(enh.specialMovements ?? []),
@@ -2561,6 +2940,8 @@ function mergeEnhancementIntoSpec(
       mergedBonusDamageDice.length > 0 ? mergedBonusDamageDice : undefined,
     grantedConditionIds:
       mergedConditions.length > 0 ? mergedConditions : undefined,
+    removeConditionIds:
+      mergedRemoveConditions.length > 0 ? mergedRemoveConditions : undefined,
     displacementMultiplier:
       enh.displacementMultiplier ?? baseSpec.displacementMultiplier,
     minPhysicalProtection:
@@ -2578,6 +2959,10 @@ function mergeEnhancementIntoSpec(
         : baseSpec.consumeOnRoll,
     extraBadges: mergedExtraBadges.length > 0 ? mergedExtraBadges : undefined,
     tempHpGranted: enh.tempHpGranted ?? baseSpec.tempHpGranted,
+    healDiceFormula: enh.healDiceFormula ?? baseSpec.healDiceFormula,
+    instantAttack: baseSpec.instantAttack
+      ? { ...baseSpec.instantAttack, ...(enh.instantAttackPatch ?? {}) }
+      : undefined,
     enhancements: undefined,
   };
 }
@@ -2587,6 +2972,16 @@ function mergeEnhancementIntoSpec(
  * (opção base + aumentos desbloqueados). Se retornar 2+ opções, a UI deve
  * exibir o modal de seleção antes de gastar PE e ativar o efeito.
  */
+export function getUnlockedAreaShapeChoices(
+  sheet: SkyfallSheet,
+  spec: CatalogActiveEffectSpec
+): CatalogAreaShapeChoice[] {
+  const choices = spec.areaShapeChoices ?? [];
+  return choices.filter(
+    (c) => !c.requiredTalentId || sheet.talentIds.includes(c.requiredTalentId)
+  );
+}
+
 export function resolveActivationOptions(
   sheet: SkyfallSheet,
   spec: CatalogActiveEffectSpec,
@@ -2594,11 +2989,19 @@ export function resolveActivationOptions(
 ): ResolvedActivationOption[] {
   const shouldSpendEp = options.spendEp !== false;
   const availableEp = getAvailableEp(sheet);
+  const upgradeD6ToD8 = Boolean(
+    spec.instantAttack?.upgradeDieToD8TalentId &&
+      sheet.talentIds.includes(spec.instantAttack.upgradeDieToD8TalentId)
+  );
+  // Sopro Dracônico Aprimorado altera apenas o dado base (2d6 -> 2d8), mantendo o +1d6 da herança em d6
+  const formatD8 = (text: string): string =>
+    upgradeD6ToD8 ? text.replace(/\b2d6\b/g, '2d8') : text;
 
   const baseBadges = summarizeActiveEffectBadges(spec);
-  const baseLabel =
+  const baseLabel = formatD8(
     spec.baseOptionLabel ??
-    (baseBadges.length > 0 ? baseBadges.join(', ') : `${spec.name} (efeito base)`);
+      (baseBadges.length > 0 ? baseBadges.join(', ') : `${spec.name} (efeito base)`)
+  );
   const baseTotalCost = shouldSpendEp
     ? computeEffectiveActivationCost(sheet, spec)
     : 0;
@@ -2623,17 +3026,23 @@ export function resolveActivationOptions(
   for (const enh of spec.enhancements ?? []) {
     if (!isEnhancementUnlocked(sheet, enh)) continue;
     const mergedSpec = mergeEnhancementIntoSpec(spec, enh);
+    const displaySpec: CatalogActiveEffectSpec = upgradeD6ToD8
+      ? {
+          ...mergedSpec,
+          extraBadges: mergedSpec.extraBadges?.map(formatD8),
+        }
+      : mergedSpec;
     const totalCost = shouldSpendEp
-      ? computeEffectiveActivationCost(sheet, mergedSpec)
+      ? computeEffectiveActivationCost(sheet, displaySpec)
       : 0;
     result.push({
       id: enh.id,
-      label: enh.label,
+      label: formatD8(enh.label),
       isBase: false,
       extraEpCost: enh.extraEpCost,
       totalCost,
       canAfford: !shouldSpendEp || totalCost <= availableEp,
-      resolvedSpec: mergedSpec,
+      resolvedSpec: displaySpec,
     });
   }
 
@@ -2689,6 +3098,22 @@ export function collectCharacterAbilities(
           item: opt,
         });
       }
+    }
+  }
+
+  if (
+    sheet.heritageFightingStyleId &&
+    sheet.heritageFightingStyleId !== sheet.fightingStyleId
+  ) {
+    const combatente = dataRegistry.getClassById('combatente');
+    const heritageStyle = combatente?.subChoices?.options.find(
+      (opt) => opt.id === sheet.heritageFightingStyleId
+    );
+    if (heritageStyle) {
+      list.push({
+        source: `Estilo de Combate (${heritage?.name ?? 'Herança'})`,
+        item: heritageStyle,
+      });
     }
   }
 
@@ -2792,9 +3217,211 @@ export function getAvailableEp(sheet: SkyfallSheet): number {
   return Math.max(0, sheet.session.currentEp) + Math.max(0, sheet.session.tempEp);
 }
 
+const DRACO_HERITAGE_DAMAGE_TYPE: Readonly<Record<string, DamageType>> = {
+  'draco-azuis': 'Elétrico',
+  'draco-pretas': 'Necrótico',
+  'draco-brancas': 'Gélido',
+  'draco-verdes': 'Ácido',
+  'draco-vermelhas': 'Ígneo',
+};
+
+export function resolveDracoHeritageDamageType(
+  heritageId: string | undefined
+): DamageType | undefined {
+  if (!heritageId) return undefined;
+  return DRACO_HERITAGE_DAMAGE_TYPE[heritageId];
+}
+
+/**
+ * Resolve o atributo de conjuração da ficha; para classes sem atributo-chave definido
+ * (não-Ocultistas), retorna o maior entre INT, SAB e CAR.
+ */
+export function resolveSpellcastingOrHighestMentalAttribute(
+  sheet: SkyfallSheet
+): SpellcastingAttributeKey {
+  if (sheet.spellcastingAttribute) return sheet.spellcastingAttribute;
+  const attrs = sheet.computed.effectiveAttributes;
+  const mentalKeys: readonly SpellcastingAttributeKey[] = ['INT', 'SAB', 'CAR'];
+  let best: SpellcastingAttributeKey = 'INT';
+  for (const key of mentalKeys) {
+    if (attrs[key] > attrs[best]) {
+      best = key;
+    }
+  }
+  return best;
+}
+
+/**
+ * Calcula bônus de ataque, atributo e dano de uma habilidade de ataque instantâneo
+ * (ex.: Sopro Dracônico).
+ */
+export function resolveInstantAttackForSheet(
+  sheet: SkyfallSheet,
+  spec: CatalogActiveEffectSpec
+): ResolvedInstantAttack | undefined {
+  const cfg = spec.instantAttack;
+  if (!cfg) return undefined;
+
+  const damageType = cfg.damageTypeFromDracoHeritage
+    ? (resolveDracoHeritageDamageType(sheet.heritageId) ?? cfg.damageType)
+    : cfg.damageType;
+
+  if (cfg.useNaturalAttackId) {
+    const natural = sheet.computed.attacks.find(
+      (a) => a.itemInstanceId === cfg.useNaturalAttackId
+    );
+    if (natural) {
+      return {
+        kind: cfg.kind,
+        attribute: natural.attackAttribute,
+        attackBonus: natural.attackBonus,
+        isProficient: natural.isProficient,
+        damageFormula: natural.damageFormula,
+        damageType: damageType ?? natural.damageType,
+        amplifyNote: natural.amplifyNote,
+        amplifyThreshold: natural.amplifyThreshold,
+        amplifyBonusDice: natural.amplifyBonusDice,
+        extraDamageDice: natural.extraDamageDice,
+        note: cfg.note,
+      };
+    }
+  }
+
+  const attrs = sheet.computed.effectiveAttributes;
+  const prof = sheet.computed.proficiencyBonus;
+  const attribute: AttributeKey =
+    cfg.attributeMode === 'spellcasting_or_highest_mental'
+      ? resolveSpellcastingOrHighestMentalAttribute(sheet)
+      : cfg.useNaturalAttackId
+        ? attrs.DES > attrs.FOR
+          ? 'DES'
+          : 'FOR'
+        : cfg.attributeMode;
+
+  const isOcultista = (sheet.computed.classLevelsMap.ocultista ?? 0) > 0;
+  const isProficient = Boolean(cfg.alwaysProficient) || (cfg.kind === 'spell' && isOcultista);
+
+  let attackBonus = attrs[attribute] + (isProficient ? prof : 0);
+  if (cfg.kind === 'spell') {
+    const defaultSpellAttr: SpellcastingAttributeKey =
+      resolveSpellcastingOrHighestMentalAttribute(sheet);
+    const baseInComputed = attrs[defaultSpellAttr] + (isOcultista ? prof : 0);
+    const extraSpellAttackBonuses = sheet.computed.spellAttackBonus - baseInComputed;
+    attackBonus += extraSpellAttackBonuses;
+  }
+
+  let damageFormula = cfg.damageFormula;
+  if (
+    damageFormula &&
+    cfg.upgradeDieToD8TalentId &&
+    sheet.talentIds.includes(cfg.upgradeDieToD8TalentId)
+  ) {
+    damageFormula = damageFormula.replace(/\b(\d+)d6\b/g, '$1d8');
+  }
+  if (cfg.kind === 'weapon' && damageFormula && cfg.useNaturalAttackId) {
+    const mod = attrs[attribute];
+    if (mod !== 0) {
+      damageFormula = `${damageFormula}${mod > 0 ? `+${mod}` : `${mod}`}`;
+    }
+  }
+
+  const unlockedShapes = getUnlockedAreaShapeChoices(sheet, spec);
+  const note =
+    unlockedShapes.length > 1 && cfg.note === 'Cone/Área · Erro: metade do dano'
+      ? `${unlockedShapes.map((s) => s.shortLabel).join(' / ')} · Erro: metade do dano`
+      : cfg.note;
+
+  return {
+    kind: cfg.kind,
+    attribute,
+    attackBonus,
+    isProficient,
+    damageFormula,
+    damageType,
+    ...(cfg.extraDamageDice && cfg.extraDamageDice.length > 0
+      ? { extraDamageDice: cfg.extraDamageDice }
+      : {}),
+    note,
+  };
+}
+
+function stripPositiveAttributeFromDamageFormula(
+  damageFormula: string,
+  attrMod: number
+): string {
+  if (attrMod <= 0) return damageFormula;
+  const trimmed = damageFormula.trim();
+  const match = trimmed.match(/^(.*?)([+-]\s*\d+)$/);
+  if (!match) return trimmed;
+  const basePart = match[1]!.trim();
+  const currentBonus = Number.parseInt(match[2]!.replace(/\s+/g, ''), 10);
+  if (!Number.isFinite(currentBonus)) return trimmed;
+  const adjusted = currentBonus - attrMod;
+  if (adjusted === 0) return basePart;
+  return `${basePart}${adjusted > 0 ? `+${adjusted}` : `${adjusted}`}`;
+}
+
+/**
+ * Lista armas elegíveis na mochila para ataques secundários imediatos
+ * (ex.: Linguada Mortal -> arma com descritor LEVE que não esteja equipada).
+ */
+export function getEligibleSecondaryWeaponsForSheet(
+  sheet: SkyfallSheet,
+  mode: SecondaryWeaponAttackMode = 'unequipped_light'
+): SecondaryWeaponCandidate[] {
+  if (mode !== 'unequipped_light') return [];
+
+  const attacksByItemId = new Map(
+    sheet.computed.attacks.map((atk) => [atk.itemInstanceId, atk])
+  );
+  const addsAttributeToDamage =
+    sheet.fightingStyleId === 'estilo-duas-armas' ||
+    sheet.heritageFightingStyleId === 'estilo-duas-armas';
+  const candidates: SecondaryWeaponCandidate[] = [];
+
+  for (const item of sheet.inventory) {
+    if (item.catalogId === 'ataque-desarmado') continue;
+    const attack = attacksByItemId.get(item.instanceId);
+    if (!attack) continue;
+
+    const catalogItem = item.catalogId
+      ? dataRegistry.getEquipmentById(item.catalogId)
+      : undefined;
+    const allDescriptors = [
+      ...(item.descriptors ?? []),
+      ...(attack.descriptors ?? []),
+      ...(catalogItem?.descriptors ?? []),
+    ];
+    const isLight = allDescriptors.some((d) => d.trim().toUpperCase() === 'LEVE');
+    if (!isLight) continue;
+
+    const isEquipped =
+      sheet.wieldedMainHandId === item.instanceId ||
+      sheet.wieldedOffHandId === item.instanceId;
+    if (isEquipped && item.quantity <= 1) continue;
+
+    const attrMod = sheet.computed.effectiveAttributes[attack.attackAttribute] ?? 0;
+    const secondaryDamageFormula = addsAttributeToDamage
+      ? attack.damageFormula
+      : stripPositiveAttributeFromDamageFormula(attack.damageFormula, attrMod);
+
+    candidates.push({
+      item,
+      attack,
+      secondaryDamageFormula,
+      addsAttributeToDamage,
+      isExtraCopy: isEquipped && item.quantity > 1,
+    });
+  }
+
+  return candidates;
+}
+
 export function computeEffectiveActivationCost(
   sheet: SkyfallSheet,
-  spec: Pick<CatalogActiveEffectSpec, 'epCost' | 'isArcaneSpell' | 'sourceKind'>,
+  spec: Pick<CatalogActiveEffectSpec, 'epCost' | 'isArcaneSpell' | 'sourceKind'> & {
+    sourceId?: string;
+  },
   includeArmorPenalty = true
 ): number {
   let base = Math.max(0, spec.epCost);
@@ -2817,8 +3444,15 @@ export function computeEffectiveActivationCost(
     }
   }
 
+  // Magias aprendidas por Legado/Herança/Maldição não sofrem penalidade arcana de armaduras e escudos
+  const isLegacySpell = Boolean(
+    spec.sourceKind === 'spell' &&
+      spec.sourceId &&
+      (sheet.legacySpellIds ?? []).includes(spec.sourceId)
+  );
+
   const armorPenalty =
-    includeArmorPenalty && spec.isArcaneSpell
+    includeArmorPenalty && spec.isArcaneSpell && !isLegacySpell
       ? sheet.computed.armorArcanePenaltyEp
       : 0;
   return base + armorPenalty;
@@ -2859,17 +3493,101 @@ export interface ActivateEffectResult {
   instantSummary?: string;
 }
 
+export interface SpendActivationCostResult {
+  ok: boolean;
+  error?: string;
+  sheet: SkyfallSheet;
+  epSpent: number;
+}
+
 /**
- * Ativa uma habilidade/magia/efeito na ficha:
- * 1. Verifica e consome PE automaticamente (tempEp primeiro, depois currentEp), caso `spendEp !== false`.
- * 2. Aplica PV/PE temporários instantâneos quando aplicável (sem acumular, mantendo o maior — p. 22).
- * 3. Registra o efeito em `session.activeEffects` (exceto quando `instantOnly` é verdadeiro).
+ * Retorna o nome do efeito pré-requisito ausente caso a habilidade exija outro efeito ativo
+ * (ex.: Esfera Anuri da Destruição requer "Inflar" ativo).
  */
-export function activateEffectOnSheet(
+export function getMissingRequiredActiveEffect(
+  sheet: SkyfallSheet,
+  spec: Pick<
+    CatalogActiveEffectSpec,
+    'requiredActiveEffectSourceId' | 'requiredActiveEffectLabel'
+  >
+): string | undefined {
+  if (!spec.requiredActiveEffectSourceId) return undefined;
+  const hasRequired = (sheet.session.activeEffects ?? []).some(
+    (e) => e.sourceId === spec.requiredActiveEffectSourceId
+  );
+  if (hasRequired) return undefined;
+  return spec.requiredActiveEffectLabel ?? spec.requiredActiveEffectSourceId;
+}
+
+/**
+ * Verifica e desconta apenas o custo em PE da ficha de quem usou a habilidade/magia
+ * (útil quando o efeito será aplicado em outro alvo / aliado da campanha).
+ */
+export function getAbilityUsesState(
+  sheet: SkyfallSheet,
+  spec: CatalogActiveEffectSpec
+): AbilityUsesState | null {
+  if (!spec.usesLimit) return null;
+  const max =
+    spec.usesLimit.mode === 'proficiency'
+      ? Math.max(1, sheet.computed.proficiencyBonus)
+      : Math.max(1, spec.usesLimit.fixedValue ?? 1);
+  const rawUsed = sheet.session.abilityUsesSpent?.[spec.sourceId] ?? 0;
+  const used = Math.max(0, Math.min(max, rawUsed));
+  return {
+    max,
+    used,
+    remaining: Math.max(0, max - used),
+    resetLabel: spec.usesLimit.resetLabel,
+  };
+}
+
+export function setAbilityUsesSpentOnSheet(
+  sheet: SkyfallSheet,
+  sourceId: string,
+  usedCount: number
+): SkyfallSheet {
+  const clamped = Math.max(0, Math.floor(usedCount));
+  const current = { ...(sheet.session.abilityUsesSpent ?? {}) };
+  if (clamped === 0) {
+    delete current[sourceId];
+  } else {
+    current[sourceId] = clamped;
+  }
+  return {
+    ...sheet,
+    session: {
+      ...sheet.session,
+      abilityUsesSpent: Object.keys(current).length > 0 ? current : undefined,
+    },
+  };
+}
+
+export function spendActivationCostOnSheet(
   sheet: SkyfallSheet,
   spec: CatalogActiveEffectSpec,
   options: { spendEp?: boolean; includeArmorPenalty?: boolean } = {}
-): ActivateEffectResult {
+): SpendActivationCostResult {
+  const missingReq = getMissingRequiredActiveEffect(sheet, spec);
+  if (missingReq) {
+    return {
+      ok: false,
+      error: `"${spec.name}" só pode ser usada enquanto "${missingReq}" estiver ativo na ficha.`,
+      sheet,
+      epSpent: 0,
+    };
+  }
+
+  const usesState = getAbilityUsesState(sheet, spec);
+  if (usesState && usesState.remaining <= 0) {
+    return {
+      ok: false,
+      error: `Sem usos restantes de "${spec.name}" (0/${usesState.max} ${usesState.resetLabel}). Recarregue o contador quando aplicável.`,
+      sheet,
+      epSpent: 0,
+    };
+  }
+
   const shouldSpendEp = options.spendEp !== false;
   const totalCost = shouldSpendEp
     ? computeEffectiveActivationCost(
@@ -2889,63 +3607,41 @@ export function activateEffectOnSheet(
     };
   }
 
-  let nextSession = shouldSpendEp
+  const baseSession = shouldSpendEp
     ? spendEpFromSession(sheet.session, totalCost)
     : { ...sheet.session };
 
-  const instantNotes: string[] = [];
+  const nextSession = usesState
+    ? {
+        ...baseSession,
+        abilityUsesSpent: {
+          ...(baseSession.abilityUsesSpent ?? {}),
+          [spec.sourceId]: Math.min(usesState.max, usesState.used + 1),
+        },
+      }
+    : baseSession;
 
-  if (typeof spec.tempHpGranted === 'number' && spec.tempHpGranted > 0) {
-    nextSession = {
-      ...nextSession,
-      tempHp: Math.max(nextSession.tempHp, spec.tempHpGranted),
-    };
-    instantNotes.push(`+${spec.tempHpGranted} PV temp`);
-  }
+  return {
+    ok: true,
+    sheet: {
+      ...sheet,
+      session: nextSession,
+    },
+    epSpent: totalCost,
+  };
+}
 
-  if (spec.tempHpFromClassLevel) {
-    const classLvl =
-      sheet.computed.classLevelsMap[spec.tempHpFromClassLevel] ?? sheet.level;
-    if (classLvl > 0) {
-      nextSession = {
-        ...nextSession,
-        tempHp: Math.max(nextSession.tempHp, classLvl),
-      };
-      instantNotes.push(`+${classLvl} PV temp`);
-    }
-  }
-
-  if (spec.tempEpFromProficiency) {
-    const mult =
-      spec.sourceId === 'ocultista-convergencia-estelar' &&
-      sheet.talentIds.includes('ocultista-convergencia-galactica')
-        ? 2
-        : 1;
-    const gained = sheet.computed.proficiencyBonus * mult;
-    nextSession = {
-      ...nextSession,
-      tempEp: Math.max(nextSession.tempEp, gained),
-    };
-    instantNotes.push(`+${gained} PE temp`);
-  }
-
-  if (spec.instantOnly) {
-    return {
-      ok: true,
-      sheet: {
-        ...sheet,
-        session: nextSession,
-      },
-      epSpent: totalCost,
-      instantSummary:
-        instantNotes.length > 0 ? instantNotes.join(' · ') : undefined,
-    };
-  }
-
-  const currentEffects = nextSession.activeEffects ?? [];
-  const filtered = currentEffects.filter((e) => e.sourceId !== spec.sourceId);
-
-  const especialistaLevel = sheet.computed.classLevelsMap.especialista ?? 1;
+/**
+ * Constrói o objeto `ActiveEffect` pronto para inserção em `session.activeEffects`
+ * (seja na própria ficha ou em uma ficha aliada da campanha).
+ */
+export function buildActiveEffectFromSpec(
+  casterSheet: SkyfallSheet,
+  spec: CatalogActiveEffectSpec,
+  epCostPaid: number,
+  casterName?: string
+): ActiveEffect {
+  const especialistaLevel = casterSheet.computed.classLevelsMap.especialista ?? 1;
   const resolvedBonusDamageDice = spec.bonusDamageDice
     ? spec.bonusDamageDice.map((d) => ({
         ...d,
@@ -2956,14 +3652,18 @@ export function activateEffectOnSheet(
       }))
     : undefined;
 
-  const addedEffect: ActiveEffect = {
+  const description = casterName
+    ? `${spec.description} (Aplicado por ${casterName})`
+    : spec.description;
+
+  return {
     id: crypto.randomUUID(),
     sourceId: spec.sourceId,
     sourceKind: spec.sourceKind,
     name: spec.name,
-    description: spec.description,
+    description,
     duration: spec.duration,
-    epCostPaid: totalCost,
+    epCostPaid,
     bonuses: spec.bonuses.map((b) => ({
       target: { ...b.target },
       modifier: { ...b.modifier },
@@ -2996,20 +3696,191 @@ export function activateEffectOnSheet(
     extraBadges: spec.extraBadges ? [...spec.extraBadges] : undefined,
     activatedAt: new Date().toISOString(),
   };
+}
+
+export interface ApplyTargetEffectResult {
+  sheet: SkyfallSheet;
+  addedEffect?: ActiveEffect;
+  instantSummary?: string;
+  removedConditionNames: string[];
+  healedHp: number;
+  tempHpApplied: number;
+  tempEpApplied: number;
+}
+
+/**
+ * Aplica os efeitos mecânicos (remoção de condições, cura de PV, PV/PE temporários
+ * e/ou efeito ativo) em uma ficha alvo sem descontar PE dela.
+ */
+export function applySpecEffectToTargetSheet(
+  targetSheet: SkyfallSheet,
+  spec: CatalogActiveEffectSpec,
+  options: {
+    casterSheet?: SkyfallSheet;
+    epCostPaid?: number;
+    rolledHealAmount?: number;
+    casterName?: string;
+  } = {}
+): ApplyTargetEffectResult {
+  const caster = options.casterSheet ?? targetSheet;
+  let nextSession = { ...targetSheet.session };
+  const instantNotes: string[] = [];
+  const removedConditionNames: string[] = [];
+  let healedHp = 0;
+  let tempHpApplied = 0;
+  let tempEpApplied = 0;
+
+  if (spec.removeConditionIds && spec.removeConditionIds.length > 0) {
+    const removeSet = new Set(spec.removeConditionIds);
+    const activeConds = nextSession.activeConditionIds ?? [];
+    const removed = activeConds.filter((cid) => removeSet.has(cid));
+    if (removed.length > 0) {
+      nextSession = {
+        ...nextSession,
+        activeConditionIds: activeConds.filter((cid) => !removeSet.has(cid)),
+      };
+      for (const cid of removed) {
+        const condName = dataRegistry.getConditionById(cid)?.name ?? cid;
+        removedConditionNames.push(condName);
+      }
+      instantNotes.push(`${removedConditionNames.join(', ')} removido`);
+    }
+  }
+
+  if (typeof options.rolledHealAmount === 'number' && options.rolledHealAmount > 0) {
+    const prevHp = nextSession.currentHp;
+    const nextHp = Math.min(
+      targetSheet.computed.maxHp,
+      prevHp + options.rolledHealAmount
+    );
+    healedHp = Math.max(0, nextHp - prevHp);
+    nextSession = {
+      ...nextSession,
+      currentHp: nextHp,
+    };
+    instantNotes.push(
+      healedHp > 0
+        ? `+${healedHp} PV curados`
+        : `Cura ${options.rolledHealAmount} PV (já no máximo)`
+    );
+  }
+
+  if (typeof spec.tempHpGranted === 'number' && spec.tempHpGranted > 0) {
+    tempHpApplied = spec.tempHpGranted;
+    nextSession = {
+      ...nextSession,
+      tempHp: Math.max(nextSession.tempHp, spec.tempHpGranted),
+    };
+    instantNotes.push(`+${spec.tempHpGranted} PV temp`);
+  }
+
+  if (spec.tempHpFromClassLevel) {
+    const classLvl =
+      caster.computed.classLevelsMap[spec.tempHpFromClassLevel] ?? caster.level;
+    if (classLvl > 0) {
+      tempHpApplied = Math.max(tempHpApplied, classLvl);
+      nextSession = {
+        ...nextSession,
+        tempHp: Math.max(nextSession.tempHp, classLvl),
+      };
+      instantNotes.push(`+${classLvl} PV temp`);
+    }
+  }
+
+  if (spec.tempEpFromProficiency) {
+    const mult =
+      spec.sourceId === 'ocultista-convergencia-estelar' &&
+      caster.talentIds.includes('ocultista-convergencia-galactica')
+        ? 2
+        : 1;
+    const gained = caster.computed.proficiencyBonus * mult;
+    tempEpApplied = gained;
+    nextSession = {
+      ...nextSession,
+      tempEp: Math.max(nextSession.tempEp, gained),
+    };
+    instantNotes.push(`+${gained} PE temp`);
+  }
+
+  if (spec.instantOnly) {
+    return {
+      sheet: {
+        ...targetSheet,
+        session: nextSession,
+      },
+      instantSummary:
+        instantNotes.length > 0 ? instantNotes.join(' · ') : undefined,
+      removedConditionNames,
+      healedHp,
+      tempHpApplied,
+      tempEpApplied,
+    };
+  }
+
+  const currentEffects = nextSession.activeEffects ?? [];
+  const filtered = currentEffects.filter((e) => e.sourceId !== spec.sourceId);
+  const addedEffect = buildActiveEffectFromSpec(
+    caster,
+    spec,
+    options.epCostPaid ?? 0,
+    options.casterName
+  );
 
   return {
-    ok: true,
     sheet: {
-      ...sheet,
+      ...targetSheet,
       session: {
         ...nextSession,
         activeEffects: [...filtered, addedEffect],
       },
     },
-    epSpent: totalCost,
     addedEffect,
     instantSummary:
       instantNotes.length > 0 ? instantNotes.join(' · ') : undefined,
+    removedConditionNames,
+    healedHp,
+    tempHpApplied,
+    tempEpApplied,
+  };
+}
+
+/**
+ * Ativa uma habilidade/magia/efeito na ficha:
+ * 1. Verifica e consome PE automaticamente (tempEp primeiro, depois currentEp), caso `spendEp !== false`.
+ * 2. Aplica remoção de condições, cura de PV e PV/PE temporários quando aplicável (sem acumular temp — p. 22).
+ * 3. Registra o efeito em `session.activeEffects` (exceto quando `instantOnly` é verdadeiro).
+ */
+export function activateEffectOnSheet(
+  sheet: SkyfallSheet,
+  spec: CatalogActiveEffectSpec,
+  options: {
+    spendEp?: boolean;
+    includeArmorPenalty?: boolean;
+    rolledHealAmount?: number;
+  } = {}
+): ActivateEffectResult {
+  const spent = spendActivationCostOnSheet(sheet, spec, options);
+  if (!spent.ok) {
+    return {
+      ok: false,
+      error: spent.error,
+      sheet,
+      epSpent: 0,
+    };
+  }
+
+  const applied = applySpecEffectToTargetSheet(spent.sheet, spec, {
+    casterSheet: spent.sheet,
+    epCostPaid: spent.epSpent,
+    rolledHealAmount: options.rolledHealAmount,
+  });
+
+  return {
+    ok: true,
+    sheet: applied.sheet,
+    epSpent: spent.epSpent,
+    addedEffect: applied.addedEffect,
+    instantSummary: applied.instantSummary,
   };
 }
 
@@ -3043,6 +3914,60 @@ export function deactivateEffectsByIdsOnSheet(
       activeEffects: current.filter(
         (e) => !idSet.has(e.id) && (!e.sourceId || !idSet.has(e.sourceId))
       ),
+    },
+  };
+}
+
+/**
+ * Consome apenas os dados de dano extra marcados com `consumeOnAttack: true`
+ * dos efeitos informados, preservando o restante do efeito ativo (ex.: resistência pela cena).
+ * Se o efeito não tiver nenhum outro bônus/regra restante, ele é removido.
+ */
+export function consumeBonusDamageOnSheet(
+  sheet: SkyfallSheet,
+  effectIds: readonly string[]
+): SkyfallSheet {
+  if (effectIds.length === 0) return sheet;
+  const idSet = new Set(effectIds);
+  const current = sheet.session.activeEffects ?? [];
+  const nextEffects: ActiveEffect[] = [];
+
+  for (const effect of current) {
+    if (!idSet.has(effect.id)) {
+      nextEffects.push(effect);
+      continue;
+    }
+
+    const remainingDamage = (effect.bonusDamageDice ?? []).filter(
+      (d) => !d.consumeOnAttack
+    );
+    const hasOtherParts =
+      effect.bonuses.length > 0 ||
+      Boolean(effect.rollModifiers && effect.rollModifiers.length > 0) ||
+      Boolean(effect.rollBonuses && effect.rollBonuses.length > 0) ||
+      remainingDamage.length > 0 ||
+      Boolean(effect.grantedConditionIds && effect.grantedConditionIds.length > 0) ||
+      Boolean(effect.specialMovements && effect.specialMovements.length > 0) ||
+      Boolean(effect.displacementMultiplier && effect.displacementMultiplier !== 1) ||
+      typeof effect.minPhysicalProtection === 'number' ||
+      Boolean(effect.meleeReachBonus && effect.meleeReachBonus > 0) ||
+      Boolean(effect.useSpellcastingAttrForWeapons) ||
+      Boolean(effect.abilityEpCostReduction && effect.abilityEpCostReduction > 0) ||
+      Boolean(effect.extraBadges && effect.extraBadges.length > 0);
+
+    if (hasOtherParts) {
+      nextEffects.push({
+        ...effect,
+        bonusDamageDice: remainingDamage.length > 0 ? remainingDamage : undefined,
+      });
+    }
+  }
+
+  return {
+    ...sheet,
+    session: {
+      ...sheet.session,
+      activeEffects: nextEffects,
     },
   };
 }
@@ -3158,7 +4083,10 @@ export function summarizeActiveEffectBadges(
     | 'useSpellcastingAttrForWeapons'
     | 'abilityEpCostReduction'
     | 'extraBadges'
-  >
+  > & {
+    healDiceFormula?: string;
+    removeConditionIds?: string[];
+  }
 ): string[] {
   const badges: string[] = [];
 
@@ -3227,6 +4155,15 @@ export function summarizeActiveEffectBadges(
   for (const condId of effect.grantedConditionIds ?? []) {
     const cond = dataRegistry.getConditionById(condId);
     badges.push(`Condição: ${cond?.name ?? condId}`);
+  }
+
+  for (const condId of effect.removeConditionIds ?? []) {
+    const cond = dataRegistry.getConditionById(condId);
+    badges.push(`Remove: ${cond?.name ?? condId}`);
+  }
+
+  if (effect.healDiceFormula) {
+    badges.push(`Cura: +${effect.healDiceFormula} PV`);
   }
 
   for (const extra of effect.extraBadges ?? []) {

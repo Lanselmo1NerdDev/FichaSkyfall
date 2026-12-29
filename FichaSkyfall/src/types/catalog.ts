@@ -80,6 +80,53 @@ export interface TalentDefinition {
   sheetActions?: SheetAction[];
 }
 
+export interface HeritageSkillChoicesConfig {
+  label: string;
+  pick: number;
+  from?: SkillId[];
+}
+
+export interface HeritageTrickChoicesConfig {
+  label: string;
+  pick: number;
+}
+
+export interface HeritageSpellChoicesConfig {
+  label: string;
+  layer: SpellLayer;
+  pick: number;
+}
+
+export interface HeritageWeaponProficiencyChoicesConfig {
+  label: string;
+  category: 'arma_marcial';
+  pick: number;
+  fallbackIfProficientInCategory?: {
+    proficiencyLabel: string;
+    category: 'arma_regional';
+    pick: number;
+  };
+}
+
+export interface HeritageAptitudeChoicesConfig {
+  label: string;
+  pick: number;
+}
+
+export interface HeritageProficiencyChoiceConfig {
+  label: string;
+  fixedOption: {
+    id: string;
+    label: string;
+    proficiency: string;
+  };
+  weaponOption: {
+    label: string;
+    category: 'arma_regional' | 'arma_marcial';
+    pick: number;
+  };
+}
+
 export interface HeritageDefinition {
   id: string;
   legacyId: string;
@@ -89,6 +136,13 @@ export interface HeritageDefinition {
   displacementBonus?: number;
   specialMovements?: Partial<Record<'natacao' | 'escalada' | 'voo' | 'escavar', number>>;
   traits: AbilityBlock[];
+  skillChoices?: HeritageSkillChoicesConfig;
+  trickChoices?: HeritageTrickChoicesConfig;
+  spellChoices?: HeritageSpellChoicesConfig;
+  fightingStyleChoice?: { label: string };
+  aptitudeChoices?: HeritageAptitudeChoicesConfig;
+  proficiencyChoice?: HeritageProficiencyChoiceConfig;
+  weaponProficiencyChoices?: HeritageWeaponProficiencyChoicesConfig;
   sheetBonuses?: SheetBonus[];
   sheetActions?: SheetAction[];
   packId?: ContentPackId;
@@ -128,6 +182,7 @@ export interface LegacyDefinition {
     description: string;
   };
   traits: AbilityBlock[];
+  skillChoices?: HeritageSkillChoicesConfig;
   heritages: HeritageDefinition[];
   talents: TalentDefinition[];
   referenceArt?: ReferenceArt[];

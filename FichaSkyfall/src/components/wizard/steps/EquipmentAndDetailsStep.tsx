@@ -19,6 +19,7 @@ import type {
   ClassEquipmentChoices,
   CreationWizardState,
   EquipmentItemDefinition,
+  HeritageEquipmentChoices,
   InitialCurrencyRollState,
 } from '@/types';
 import {
@@ -32,6 +33,7 @@ import {
   getSimpleWeaponOptions,
   isBackgroundManagedItem,
   isClassManagedItem,
+  isHeritageManagedItem,
   parseDiceAverage,
   parseDiceSpec,
   reconcileInitialInventory,
@@ -83,12 +85,30 @@ export function EquipmentStep({
   const classChoices: ClassEquipmentChoices = state.classEquipmentChoices ?? {};
   const bgChoices: BackgroundEquipmentChoices =
     state.backgroundEquipmentChoices ?? {};
+  const heritageEquipChoices: HeritageEquipmentChoices =
+    state.heritageEquipmentChoices ?? {};
+  const isOutono = state.heritageId === 'elfe-outono';
+  const targetLevel = state.targetLevel ?? 1;
   const bgChoiceSlots = getBackgroundEquipmentChoiceSlots(
     state.backgroundId,
     state.classId
   );
   const simpleWeapons = getSimpleWeaponOptions();
   const martialWeapons = getMartialWeaponOptions();
+  const allArmors = catalog.filter(
+    (item) => item.category === 'armadura_leve' || item.category === 'armadura_pesada'
+  );
+  const allWeapons = catalog.filter(
+    (item) =>
+      (item.category === 'arma_simples' ||
+        item.category === 'arma_marcial' ||
+        item.category === 'arma_fogo' ||
+        item.category === 'arma_regional') &&
+      item.id !== 'ataque-desarmado'
+  );
+  const isProficientMartial = Boolean(
+    cls?.weaponProficiencies.some((p) => p.toLowerCase() === 'armas marciais')
+  );
   const currencyBreakdown = computeInitialCurrencyBreakdown(state);
 
   const applyClassChoices = (nextChoices: ClassEquipmentChoices) => {
@@ -97,6 +117,9 @@ export function EquipmentStep({
       classEquipmentChoices: nextChoices,
       backgroundId: state.backgroundId,
       backgroundEquipmentChoices: bgChoices,
+      heritageId: state.heritageId,
+      heritageEquipmentChoices: heritageEquipChoices,
+      targetLevel,
     });
     onChange({
       classEquipmentChoices: nextChoices,
@@ -110,9 +133,28 @@ export function EquipmentStep({
       classEquipmentChoices: classChoices,
       backgroundId: state.backgroundId,
       backgroundEquipmentChoices: nextBgChoices,
+      heritageId: state.heritageId,
+      heritageEquipmentChoices: heritageEquipChoices,
+      targetLevel,
     });
     onChange({
       backgroundEquipmentChoices: nextBgChoices,
+      initialInventory: nextInventory,
+    });
+  };
+
+  const applyHeritageEquipChoices = (nextHeritageChoices: HeritageEquipmentChoices) => {
+    const nextInventory = reconcileInitialInventory(inventory, {
+      classId: state.classId,
+      classEquipmentChoices: classChoices,
+      backgroundId: state.backgroundId,
+      backgroundEquipmentChoices: bgChoices,
+      heritageId: state.heritageId,
+      heritageEquipmentChoices: nextHeritageChoices,
+      targetLevel,
+    });
+    onChange({
+      heritageEquipmentChoices: nextHeritageChoices,
       initialInventory: nextInventory,
     });
   };
@@ -197,8 +239,20 @@ export function EquipmentStep({
       state.targetLevel ?? 1
     );
     const manualItems = inventory.filter(
-      (item) => !isBackgroundManagedItem(item) && !isClassManagedItem(item)
+      (item) =>
+        !isBackgroundManagedItem(item) &&
+        !isClassManagedItem(item) &&
+        !isHeritageManagedItem(item)
     );
+    const nextInventory = reconcileInitialInventory(manualItems, {
+      classId: state.classId,
+      classEquipmentChoices: kit.classEquipmentChoices,
+      backgroundId: state.backgroundId,
+      backgroundEquipmentChoices: kit.backgroundEquipmentChoices,
+      heritageId: state.heritageId,
+      heritageEquipmentChoices: heritageEquipChoices,
+      targetLevel,
+    });
     onChange({
       classEquipmentChoices: kit.classEquipmentChoices,
       backgroundEquipmentChoices: kit.backgroundEquipmentChoices,
@@ -206,7 +260,7 @@ export function EquipmentStep({
         classMode: 'average',
         backgroundMode: 'average',
       },
-      initialInventory: [...kit.items, ...manualItems],
+      initialInventory: nextInventory,
       initialTrocados: kit.trocados,
     });
   };
@@ -215,6 +269,7 @@ export function EquipmentStep({
     onChange({
       classEquipmentChoices: {},
       backgroundEquipmentChoices: undefined,
+      heritageEquipmentChoices: undefined,
       initialInventory: [],
     });
   };
@@ -713,6 +768,118 @@ export function EquipmentStep({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Presente Oceânico — Equipamento de Nácar (Elfe · Corte do Outono) */}
+      {isOutono && (
+        <div
+          className="rounded-lg border border-sky-500/45 bg-sky-500/8 dark:bg-sky-500/12 p-4 space-y-3"
+          aria-label="Presente Oceânico — Equipamento de Nácar"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" />
+              Presente Oceânico — Equipamento de Nácar (Corte do Outono)
+            </h3>
+            <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+              Material Nácar incluso
+            </span>
+          </div>
+          <p className="text-xs text-muted">
+            Armas de <strong>Nácar</strong> causam dano como se fossem <strong>MÁGICAS</strong>.
+            Armaduras e escudos de <strong>Nácar</strong> não impõem penalidade arcana para
+            conjurar magias. Ao iniciar um novo Arco de Aventura, você pode trocar esses
+            equipamentos gratuitamente por outros da mesma categoria.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {/* Nv. 1+: Arma simples (ou marcial se proficiente em Armas Marciais) */}
+            <label className="space-y-1 text-xs block">
+              <span className="text-foreground font-semibold block">
+                {isProficientMartial
+                  ? '1 Arma Simples ou Marcial de Nácar (Nv. 1+)'
+                  : '1 Arma Simples de Nácar (Nv. 1+)'}
+              </span>
+              <select
+                aria-label="Arma de Nácar (Presente Oceânico)"
+                value={
+                  heritageEquipChoices.nacarWeaponId ??
+                  (isProficientMartial ? 'espada-longa' : 'lanca')
+                }
+                onChange={(e) =>
+                  applyHeritageEquipChoices({
+                    ...heritageEquipChoices,
+                    nacarWeaponId: e.target.value,
+                  })
+                }
+                className="w-full rounded border border-border bg-surface px-2.5 py-1.5 text-xs focus:outline-none focus:border-accent"
+              >
+                {(isProficientMartial
+                  ? [...simpleWeapons, ...martialWeapons]
+                  : simpleWeapons
+                ).map((wp) => (
+                  <option key={wp.id} value={wp.id}>
+                    {wp.name} (Nácar · {wp.damage ?? '—'} · Vol {wp.volume})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* Nv. 5+: Armadura adicional de Nácar */}
+            {targetLevel >= 5 && (
+              <label className="space-y-1 text-xs block">
+                <span className="text-foreground font-semibold block">
+                  1 Armadura Adicional de Nácar (Nv. 5+ · sem penalidade arcana)
+                </span>
+                <select
+                  aria-label="Armadura de Nácar (Nv. 5+)"
+                  value={heritageEquipChoices.nacarLv5ArmorId ?? ''}
+                  onChange={(e) =>
+                    applyHeritageEquipChoices({
+                      ...heritageEquipChoices,
+                      nacarLv5ArmorId: e.target.value || undefined,
+                    })
+                  }
+                  className="w-full rounded border border-border bg-surface px-2.5 py-1.5 text-xs focus:outline-none focus:border-accent"
+                >
+                  <option value="">Selecione uma armadura de Nácar...</option>
+                  {allArmors.map((ar) => (
+                    <option key={ar.id} value={ar.id}>
+                      {ar.name} (Nácar · RD {ar.damageReduction ?? 0} · Vol {ar.volume})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {/* Nv. 9+: Arma adicional qualquer de Nácar */}
+            {targetLevel >= 9 && (
+              <label className="space-y-1 text-xs block sm:col-span-2">
+                <span className="text-foreground font-semibold block">
+                  1 Arma Adicional Qualquer de Nácar (Nv. 9+)
+                </span>
+                <select
+                  aria-label="Arma adicional de Nácar (Nv. 9+)"
+                  value={heritageEquipChoices.nacarLv9WeaponId ?? ''}
+                  onChange={(e) =>
+                    applyHeritageEquipChoices({
+                      ...heritageEquipChoices,
+                      nacarLv9WeaponId: e.target.value || undefined,
+                    })
+                  }
+                  className="w-full rounded border border-border bg-surface px-2.5 py-1.5 text-xs focus:outline-none focus:border-accent"
+                >
+                  <option value="">Selecione uma arma adicional de Nácar...</option>
+                  {allWeapons.map((wp) => (
+                    <option key={wp.id} value={wp.id}>
+                      {wp.name} (Nácar · {wp.damage ?? '—'} · Vol {wp.volume})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         </div>
       )}
 

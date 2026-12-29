@@ -71,6 +71,15 @@ export interface BackgroundEquipmentChoices {
   armorOrShieldId?: string;
 }
 
+export interface HeritageEquipmentChoices {
+  /** Arma simples (ou marcial se proficiente em armas marciais) de Nácar (Presente Oceânico, Nv. 1+) */
+  nacarWeaponId?: string;
+  /** Armadura adicional de Nácar (Presente Oceânico, Nv. 5+) */
+  nacarLv5ArmorId?: string;
+  /** Arma adicional qualquer de Nácar (Presente Oceânico, Nv. 9+) */
+  nacarLv9WeaponId?: string;
+}
+
 export interface InitialCurrencyRollState {
   classMode?: CurrencyChoiceMode;
   classRolledTotal?: number;
@@ -88,7 +97,15 @@ export interface CreationWizardState {
   targetLevel?: number;
   levelUpSelections?: WizardLevelUpDraft[];
   legacyId?: string;
+  legacySkillChoices?: SkillId[];
   heritageId?: string;
+  heritageSkillChoices?: SkillId[];
+  heritageTrickChoices?: string[];
+  heritageSpellChoices?: string[];
+  heritageFightingStyleId?: string;
+  heritageAptitudeChoices?: string[];
+  heritageProficiencyMode?: 'fixed' | 'weapon';
+  heritageWeaponProficiencyChoices?: string[];
   legacyTalentId?: string;
   curseId?: string;
   backgroundId?: string;
@@ -113,6 +130,7 @@ export interface CreationWizardState {
   initialTrocados?: number;
   classEquipmentChoices?: ClassEquipmentChoices;
   backgroundEquipmentChoices?: BackgroundEquipmentChoices;
+  heritageEquipmentChoices?: HeritageEquipmentChoices;
   currencyChoices?: InitialCurrencyRollState;
   name?: string;
   pronouns?: string;

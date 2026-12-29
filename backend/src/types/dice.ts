@@ -38,6 +38,9 @@ export interface DiceRollSpec {
   attackNaturalD20?: number; // Valor natural do d20 de ataque (20 = crítico)
   includeAmplifyDamage?: boolean; // Fallback explícito caso não haja attackRollValue
   isCriticalDamage?: boolean; // Dobra dados de dano (exceto Catarse)
+  /** Quando true, intervenções de Catarse nesta rolagem rolam 2d6 mantendo o maior (ex.: Adaptável do Elfe) */
+  catharsisAdvantage?: boolean;
+  catharsisAdvantageLabel?: string;
 }
 
 export interface DiceRollGroup {
@@ -49,7 +52,8 @@ export interface DiceRollGroup {
 }
 
 export interface CatharsisIntervention {
-  dieRoll: number; // 1..6
+  dieRoll: number; // 1..6 (maior valor se rolado com vantagem)
+  rolls?: number[]; // [r1, r2] quando rolado com vantagem (ex.: Adaptável)
   mode: 'add' | 'subtract';
 }
 
@@ -68,6 +72,8 @@ export interface DiceRollResult {
   chosenRoll: number;
   modifier: number;
   catharsisInterventions: CatharsisIntervention[];
+  catharsisAdvantage?: boolean;
+  catharsisAdvantageLabel?: string;
   total: number;
   naturalD20?: number;
   isCriticalHit: boolean;

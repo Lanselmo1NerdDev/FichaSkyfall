@@ -152,6 +152,8 @@ export const diceRollRequestSchema = z.object({
   attackNaturalD20: z.number().int().min(1).max(20).optional(),
   includeAmplifyDamage: z.boolean().optional(),
   isCriticalDamage: z.boolean().optional(),
+  catharsisAdvantage: z.boolean().optional(),
+  catharsisAdvantageLabel: z.string().optional(),
 });
 
 export const catharsisRequestSchema = z.object({
@@ -172,9 +174,12 @@ export const catharsisRequestSchema = z.object({
     catharsisInterventions: z.array(
       z.object({
         dieRoll: z.number(),
+        rolls: z.array(z.number()).optional(),
         mode: z.enum(['add', 'subtract']),
       })
     ),
+    catharsisAdvantage: z.boolean().optional(),
+    catharsisAdvantageLabel: z.string().optional(),
     total: z.number(),
     naturalD20: z.number().optional(),
     isCriticalHit: z.boolean(),

@@ -126,7 +126,10 @@ export function RestModal({ sheet, onApply, onClose }: Props) {
         {/* Descanso Longo */}
         <div className="rounded-lg border border-accent/40 bg-surface-elevated p-4 space-y-3">
           <h3 className="font-semibold text-sm flex items-center gap-2 text-accent">
-            <BedDouble className="w-4 h-4" /> Descanso Longo (6h / 4h para Elfes)
+            <BedDouble className="w-4 h-4" />{' '}
+            {sheet.legacyId === 'elfe'
+              ? 'Descanso Longo (4h — Meditação)'
+              : 'Descanso Longo (6h)'}
           </h3>
           <p className="text-xs text-muted">
             Recupera <strong>todos os PV</strong>, <strong>todos os PE</strong>,{' '}

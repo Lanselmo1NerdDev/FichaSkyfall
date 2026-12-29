@@ -238,6 +238,10 @@ export function rollDice(
     ...(spec.appliedEffectLabels && spec.appliedEffectLabels.length > 0
       ? { appliedEffectLabels: spec.appliedEffectLabels }
       : {}),
+    ...(spec.catharsisAdvantage ? { catharsisAdvantage: true } : {}),
+    ...(spec.catharsisAdvantageLabel
+      ? { catharsisAdvantageLabel: spec.catharsisAdvantageLabel }
+      : {}),
   };
 
   const isD20Kind = spec.kind === 'test' || spec.kind === 'attack';
@@ -380,9 +384,21 @@ export function applyCatharsisToRoll(
   mode: 'add' | 'subtract',
   rng: RngFn = Math.random
 ): DiceRollResult {
-  const dieRoll = rollDie(6, rng);
+  let dieRoll: number;
+  let rolls: number[] | undefined;
+  if (result.catharsisAdvantage) {
+    const r1 = rollDie(6, rng);
+    const r2 = rollDie(6, rng);
+    rolls = [r1, r2];
+    dieRoll = Math.max(r1, r2);
+  } else {
+    dieRoll = rollDie(6, rng);
+  }
   const delta = mode === 'add' ? dieRoll : -dieRoll;
-  const nextInterventions = [...result.catharsisInterventions, { dieRoll, mode }];
+  const nextInterventions = [
+    ...result.catharsisInterventions,
+    ...(rolls ? [{ dieRoll, rolls, mode }] : [{ dieRoll, mode }]),
+  ];
   const catharsisSum = nextInterventions.reduce(
     (sum, item) => sum + (item.mode === 'add' ? item.dieRoll : -item.dieRoll),
     0

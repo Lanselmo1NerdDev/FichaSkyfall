@@ -12,5 +12,6 @@ export { CORE_EQUIPMENT } from './core/equipment';
 export { CORE_SPELLS } from './core/spells';
 export * from './expansions';
 export * from './activeEffectsCatalog';
+export * from './combatActions';
 export * from './rollEffects';
 export * from './sheetColorSchemes';

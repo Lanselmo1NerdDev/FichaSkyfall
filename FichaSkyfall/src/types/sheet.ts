@@ -238,6 +238,10 @@ export interface ActiveEffectBonusDamage {
   damageType?: DamageType;
   meleeOnly?: boolean;
   rangedOnly?: boolean;
+  /** Quando true, também se aplica a ataques mágicos (não apenas armas) */
+  includeSpells?: boolean;
+  /** Quando true, consome apenas este dado de dano extra após o próximo ataque (mantendo os demais bônus do efeito, como resistências) */
+  consumeOnAttack?: boolean;
   label?: string;
 }
 
@@ -296,17 +300,28 @@ export interface ComputedAttackExtraDamage {
   sourceName: string;
 }
 
+export interface ComputedAttackDamageVariant {
+  id: string;
+  label: string;
+  damageType: DamageType;
+}
+
 export interface ComputedAttack {
   itemInstanceId: string;
   name: string;
   attackBonus: number;
   attackAttribute: AttributeKey;
+  /** Atributos selecionáveis diretamente no ataque (ex.: ['FOR', 'DES'] para Armas Dracônicas) */
+  selectableAttributes?: AttributeKey[];
   isProficient: boolean;
   damageFormula: string;
   damageType?: DamageType;
+  /** Variantes de tipo de dano selecionáveis diretamente no ataque (ex.: Garras, Presas, Cauda) */
+  damageVariants?: ComputedAttackDamageVariant[];
   range?: string;
   rangeBoosted?: boolean;
   isRanged?: boolean;
+  isNaturalWeapon?: boolean;
   extraDamageDice?: ComputedAttackExtraDamage[];
   descriptors: string[];
   amplifyNote?: string;
@@ -384,6 +399,8 @@ export interface SkyfallSheet {
   // Escolhas estruturais
   legacyId: string;
   heritageId: string;
+  /** Perícias escolhidas especificamente por traço de legado (ex.: Adaptável do Elfe -> Catarse com vantagem) */
+  legacySkillChoices?: SkillId[];
   curseId?: string;
   backgroundId: string;
   deityId?: string;
@@ -392,6 +409,8 @@ export interface SkyfallSheet {
   pathIds: string[];
   advancedPathIds: string[];
   fightingStyleId?: string; // Combatente
+  /** Estilo de Combate concedido por Herança (ex.: Corte do Inverno — acumula com o do Combatente) */
+  heritageFightingStyleId?: string;
   specialtyId?: string; // Especialista
   occultistTradition?: OccultistTraditionId; // Ocultista
   spellcastingAttribute?: SpellcastingAttributeKey;
@@ -414,6 +433,8 @@ export interface SkyfallSheet {
   // Poderes, Talentos, Magias e Customizados
   talentIds: string[];
   spellIds: string[];
+  /** Magias aprendidas por Legado/Herança/Maldição (não sofrem penalidade arcana de armaduras e escudos) */
+  legacySpellIds?: string[];
   trickIds: string[];
   customAbilities: AbilityBlock[];
   customEffects?: CustomEffectTemplate[];
@@ -446,6 +467,8 @@ export interface SkyfallSheet {
     shortRestsSinceLong: number; // 0..2
     activeConditionIds: string[];
     activeEffects?: ActiveEffect[];
+    /** Usos gastos de habilidades/talentos com contador (chave = sourceId, valor = usos gastos) */
+    abilityUsesSpent?: Record<string, number>;
     melancholyTriggeredInScene?: boolean;
     eventTriggeredInScene?: boolean;
   };

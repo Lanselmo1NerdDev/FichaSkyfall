@@ -398,4 +398,164 @@ describe('Motor de Regras Determinístico (recalculateSheet)', () => {
       { formula: '1d4', damageType: 'Ígneo', sourceName: 'Arma Elemental' },
     ]);
   });
+
+  it('aplica natação igual ao deslocamento terrestre para Anuro (Anfíbio) nas duas heranças', () => {
+    const ranin = makeBaseCombatente();
+    expect(ranin.computed.specialMovements.natacao).toBe(9);
+    expect(ranin.computed.specialMovements.escalada).toBe(9);
+
+    // Bufonin também recebe natação igual ao deslocamento
+    const bufonin = recalculateSheet({
+      ...ranin,
+      heritageId: 'anuro-bufonin',
+    });
+    expect(bufonin.computed.specialMovements.natacao).toBe(9);
+    expect(bufonin.computed.specialMovements.escalada).toBeUndefined();
+
+    // Escala com bônus de deslocamento (Deslocamento Perigoso +3 m -> 12 m)
+    const boostedBufonin = recalculateSheet({
+      ...bufonin,
+      talentIds: [...bufonin.talentIds, 'anuro-deslocamento-perigoso'],
+    });
+    expect(boostedBufonin.computed.effectiveDisplacement).toBe(12);
+    expect(boostedBufonin.computed.specialMovements.natacao).toBe(12);
+    expect(boostedBufonin.computed.specialMovements.escalada).toBeUndefined();
+
+    // Em Ranin, Deslocamento Perigoso aplica +3 m em terrestre, natação e escalada (9 -> 12 m)
+    const boostedRanin = recalculateSheet({
+      ...ranin,
+      talentIds: [...ranin.talentIds, 'anuro-deslocamento-perigoso'],
+    });
+    expect(boostedRanin.computed.effectiveDisplacement).toBe(12);
+    expect(boostedRanin.computed.specialMovements.natacao).toBe(12);
+    expect(boostedRanin.computed.specialMovements.escalada).toBe(12);
+
+    // Acompanha sobrecarga (metade) e condição de movimento 0
+    const immobilized = recalculateSheet({
+      ...boostedRanin,
+      session: {
+        ...boostedRanin.session,
+        activeConditionIds: ['contido'],
+      },
+    });
+    expect(immobilized.computed.effectiveDisplacement).toBe(0);
+    expect(immobilized.computed.specialMovements.natacao).toBeUndefined();
+    expect(immobilized.computed.specialMovements.escalada).toBeUndefined();
+  });
+
+  it('gera Armas Dracônicas automaticamente para Draco (1d6 LEVE, sempre proficiente, maior entre FOR/DES e Ataque Poderoso)', () => {
+    const base = makeBaseCombatente();
+    const dracoDesMaior = recalculateSheet({
+      ...base,
+      legacyId: 'draco',
+      heritageId: 'draco-vermelhas',
+      baseAttributes: {
+        ...base.baseAttributes,
+        FOR: 1,
+        DES: 4,
+      },
+      inventory: [],
+    });
+
+    const natural = dracoDesMaior.computed.attacks.find(
+      (a) => a.itemInstanceId === 'natural-draco-armas-draconicas'
+    );
+    expect(natural).toBeDefined();
+    expect(natural!.isProficient).toBe(true);
+    expect(natural!.isNaturalWeapon).toBe(true);
+    expect(natural!.attackAttribute).toBe('DES');
+    expect(natural!.selectableAttributes).toEqual(['FOR', 'DES']);
+    expect(natural!.attackBonus).toBe(6); // DES 4 + prof 2
+    expect(natural!.damageFormula).toBe('1d6+4');
+    expect(natural!.descriptors).toContain('LEVE');
+    expect(natural!.amplifyThreshold).toBe(15);
+    expect(natural!.amplifyBonusDice).toBe('1d6');
+    expect(natural!.damageVariants).toEqual([
+      { id: 'garras', label: 'Garras', damageType: 'Cortante' },
+      { id: 'presas', label: 'Presas', damageType: 'Perfurante' },
+      { id: 'cauda', label: 'Cauda', damageType: 'Contundente' },
+    ]);
+
+    // Quando FOR >= DES, o padrão é FOR
+    const dracoForMaior = recalculateSheet({
+      ...dracoDesMaior,
+      baseAttributes: {
+        ...dracoDesMaior.baseAttributes,
+        FOR: 3,
+        DES: 2,
+      },
+    });
+    const naturalFor = dracoForMaior.computed.attacks.find(
+      (a) => a.itemInstanceId === 'natural-draco-armas-draconicas'
+    )!;
+    expect(naturalFor.attackAttribute).toBe('FOR');
+    expect(naturalFor.attackBonus).toBe(5);
+    expect(naturalFor.damageFormula).toBe('1d6+3');
+
+    // Escamas Pretas (Brunhil): resistência a Necrótico (Sangue Necrótico) e Especial (Arcanum de Brunhil)
+    const dracoPretas = recalculateSheet({
+      ...dracoForMaior,
+      heritageId: 'draco-pretas',
+      talentIds: ['draco-escamas-protetoras'],
+    });
+    expect(dracoPretas.computed.resistances).toContain('Necrótico');
+    expect(dracoPretas.computed.resistances).toContain('Especial');
+    // Escamas Protetoras: +2 RD e resistência a Energético
+    expect(dracoPretas.computed.physicalDamageReduction).toBe(2);
+    expect(dracoPretas.computed.resistances).toContain('Energético');
+  });
+
+  it('aplica regras do material Nácar (armadura/escudo com 0 penalidade arcana e arma com descritor MÁGICA)', () => {
+    const base = makeBaseCombatente();
+    const withNacar = recalculateSheet({
+      ...base,
+      legacyId: 'elfe',
+      heritageId: 'elfe-outono',
+      equippedArmorId: 'ar-nacar',
+      equippedShieldId: 'sh-nacar',
+      inventory: [
+        {
+          instanceId: 'ar-nacar',
+          catalogId: 'armadura-pesada',
+          name: 'Cota de Malha (Nácar)',
+          category: 'armadura_pesada',
+          quantity: 1,
+          volume: 3,
+          damageReduction: 3,
+          descriptors: ['NÁCAR'],
+        },
+        {
+          instanceId: 'sh-nacar',
+          catalogId: 'escudo-leve',
+          name: 'Escudo Leve (Nácar)',
+          category: 'escudo',
+          quantity: 1,
+          volume: 1,
+          damageReduction: 1,
+          descriptors: ['NÁCAR'],
+        },
+        {
+          instanceId: 'wp-nacar',
+          catalogId: 'lanca',
+          name: 'Lança (Nácar)',
+          category: 'arma_simples',
+          quantity: 1,
+          volume: 2,
+          damage: '1d6',
+          damageType: 'Perfurante',
+          descriptors: ['PERFURANTE', 'NÁCAR'],
+        },
+      ],
+    });
+
+    // RD funciona normalmente (3 + 1 = 4), mas penalidade arcana é 0 por serem de Nácar!
+    expect(withNacar.computed.physicalDamageReduction).toBe(4);
+    expect(withNacar.computed.armorArcanePenaltyEp).toBe(0);
+    // Natação 9 m da Corte do Outono
+    expect(withNacar.computed.specialMovements.natacao).toBe(9);
+    // Arma de Nácar ganha descritor MÁGICA automaticamente no ataque
+    const nacarAtk = withNacar.computed.attacks.find((a) => a.itemInstanceId === 'wp-nacar')!;
+    expect(nacarAtk.descriptors).toContain('NÁCAR');
+    expect(nacarAtk.descriptors).toContain('MÁGICA');
+  });
 });

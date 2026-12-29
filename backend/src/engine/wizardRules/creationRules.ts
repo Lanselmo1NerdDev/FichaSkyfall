@@ -53,6 +53,12 @@ export interface BackgroundEquipmentChoices {
   armorOrShieldId?: string;
 }
 
+export interface HeritageEquipmentChoices {
+  nacarWeaponId?: string;
+  nacarLv5ArmorId?: string;
+  nacarLv9WeaponId?: string;
+}
+
 export interface InitialCurrencyRollState {
   classMode?: CurrencyChoiceMode;
   classRolledTotal?: number;
@@ -94,7 +100,15 @@ export interface CreationWizardState {
   targetLevel?: number;
   levelUpSelections?: WizardLevelUpDraft[];
   legacyId?: string;
+  legacySkillChoices?: SkillId[];
   heritageId?: string;
+  heritageSkillChoices?: SkillId[];
+  heritageTrickChoices?: string[];
+  heritageSpellChoices?: string[];
+  heritageFightingStyleId?: string;
+  heritageAptitudeChoices?: string[];
+  heritageProficiencyMode?: 'fixed' | 'weapon';
+  heritageWeaponProficiencyChoices?: string[];
   legacyTalentId?: string;
   curseId?: string;
   backgroundId?: string;
@@ -119,6 +133,7 @@ export interface CreationWizardState {
   initialTrocados?: number;
   classEquipmentChoices?: ClassEquipmentChoices;
   backgroundEquipmentChoices?: BackgroundEquipmentChoices;
+  heritageEquipmentChoices?: HeritageEquipmentChoices;
   currencyChoices?: InitialCurrencyRollState;
   name?: string;
   pronouns?: string;
@@ -401,7 +416,147 @@ export function isCreationStepComplete(
       if (!state.legacyId || !state.heritageId) return false;
       const legacy = dataRegistry.getLegacyById(state.legacyId);
       if (!legacy) return false;
-      return legacy.heritages.some((h) => h.id === state.heritageId);
+      if (legacy.skillChoices) {
+        const allowed = legacy.skillChoices.from
+          ? new Set(legacy.skillChoices.from)
+          : undefined;
+        const picked = Array.from(new Set(state.legacySkillChoices ?? [])).filter(
+          (sk) => !allowed || allowed.has(sk)
+        );
+        if (picked.length < legacy.skillChoices.pick) return false;
+      }
+      const heritage = legacy.heritages.find((h) => h.id === state.heritageId);
+      if (!heritage) return false;
+      if (heritage.skillChoices) {
+        const allowed = heritage.skillChoices.from
+          ? new Set(heritage.skillChoices.from)
+          : undefined;
+        const picked = Array.from(new Set(state.heritageSkillChoices ?? [])).filter(
+          (sk) => !allowed || allowed.has(sk)
+        );
+        if (picked.length < heritage.skillChoices.pick) return false;
+      }
+      if (heritage.trickChoices) {
+        const pickedTricks = Array.from(new Set(state.heritageTrickChoices ?? [])).filter(
+          (tid) => dataRegistry.getSpellById(tid)?.layer === 'truque'
+        );
+        if (pickedTricks.length < heritage.trickChoices.pick) return false;
+      }
+      if (heritage.spellChoices) {
+        const targetLayer = heritage.spellChoices.layer;
+        const pickedSpells = Array.from(new Set(state.heritageSpellChoices ?? [])).filter(
+          (sid) => dataRegistry.getSpellById(sid)?.layer === targetLayer
+        );
+        if (pickedSpells.length < heritage.spellChoices.pick) return false;
+      }
+      if (heritage.fightingStyleChoice) {
+        const combatenteStyles =
+          dataRegistry.getClassById('combatente')?.subChoices?.options ?? [];
+        const validStyle = Boolean(
+          state.heritageFightingStyleId &&
+            combatenteStyles.some((o) => o.id === state.heritageFightingStyleId)
+        );
+        if (!validStyle) return false;
+      }
+      if (heritage.aptitudeChoices) {
+        const pickedApts = Array.from(
+          new Set(
+            (state.heritageAptitudeChoices ?? [])
+              .map((a) => a.trim())
+              .filter(Boolean)
+          )
+        );
+        if (pickedApts.length < heritage.aptitudeChoices.pick) return false;
+      }
+      if (heritage.proficiencyChoice) {
+        const cfg = heritage.proficiencyChoice;
+        if (state.heritageProficiencyMode === 'fixed') {
+          // Proficiência fixa escolhida (ex.: Armaduras Leves)
+        } else if (state.heritageProficiencyMode === 'weapon') {
+          const weaponSet = new Set(
+            dataRegistry
+              .getEquipment()
+              .filter((e) => e.category === cfg.weaponOption.category)
+              .map((e) => e.name.toLowerCase())
+          );
+          const pickedWeapons = Array.from(
+            new Set(state.heritageWeaponProficiencyChoices ?? [])
+          ).filter((w) => weaponSet.has(w.toLowerCase()));
+          if (pickedWeapons.length < cfg.weaponOption.pick) return false;
+        } else {
+          return false;
+        }
+      }
+      if (heritage.weaponProficiencyChoices) {
+        const cfg = heritage.weaponProficiencyChoices;
+        const allEquipment = dataRegistry.getEquipment();
+        const martialSet = new Set(
+          allEquipment
+            .filter((e) => e.category === cfg.category)
+            .map((e) => e.name.toLowerCase())
+        );
+        const regionalSet = cfg.fallbackIfProficientInCategory
+          ? new Set(
+              allEquipment
+                .filter((e) => e.category === cfg.fallbackIfProficientInCategory!.category)
+                .map((e) => e.name.toLowerCase())
+            )
+          : new Set<string>();
+        const picked = Array.from(new Set(state.heritageWeaponProficiencyChoices ?? []));
+        const pickedMartial = picked.filter((w) => martialSet.has(w.toLowerCase()));
+        const pickedRegional = picked.filter((w) => regionalSet.has(w.toLowerCase()));
+
+        if (state.classId && cfg.fallbackIfProficientInCategory) {
+          const cls = dataRegistry.getClassById(state.classId);
+          const bg = state.backgroundId
+            ? dataRegistry.getBackgroundById(state.backgroundId)
+            : undefined;
+          const targetLabel =
+            cfg.fallbackIfProficientInCategory.proficiencyLabel.toLowerCase();
+          const alreadyProficient =
+            Boolean(
+              cls?.weaponProficiencies.some((p) => p.toLowerCase() === targetLabel)
+            ) ||
+            Boolean(
+              bg?.sheetActions?.some(
+                (a) =>
+                  a.type === 'grantProficiency' &&
+                  a.proficiency.toLowerCase() === targetLabel
+              )
+            );
+          if (alreadyProficient) {
+            if (pickedRegional.length < cfg.fallbackIfProficientInCategory.pick) {
+              return false;
+            }
+          } else if (pickedMartial.length < cfg.pick) {
+            return false;
+          }
+        } else {
+          const martialOk = pickedMartial.length >= cfg.pick;
+          const regionalOk = Boolean(
+            cfg.fallbackIfProficientInCategory &&
+              pickedRegional.length >= cfg.fallbackIfProficientInCategory.pick
+          );
+          if (!martialOk && !regionalOk) return false;
+        }
+      }
+      if (state.legacyTalentId) {
+        const curse = state.curseId
+          ? dataRegistry.getCurseById(state.curseId)
+          : undefined;
+        const pool = [...legacy.talents, ...(curse?.talents ?? [])];
+        const chosenTalent = pool.find((t) => t.id === state.legacyTalentId);
+        if (!chosenTalent) return false;
+        if (chosenTalent.requirements && chosenTalent.requirements.length > 0) {
+          const heritageOk = chosenTalent.requirements.some((group) =>
+            group.every((req) =>
+              req.type === 'heritage' ? req.heritageId === state.heritageId : true
+            )
+          );
+          if (!heritageOk) return false;
+        }
+      }
+      return true;
     }
     case 'background': {
       if (!state.backgroundId) return false;
@@ -417,6 +572,14 @@ export function isCreationStepComplete(
       const cls = dataRegistry.getClassById(state.classId);
       if (!cls) return false;
       if (state.classId === 'combatente' && !state.fightingStyleId) return false;
+      if (
+        state.classId === 'combatente' &&
+        state.fightingStyleId &&
+        state.heritageFightingStyleId &&
+        state.fightingStyleId === state.heritageFightingStyleId
+      ) {
+        return false;
+      }
       if (state.classId === 'especialista' && !state.specialtyId) return false;
       if (
         state.classId === 'ocultista' &&
@@ -426,6 +589,57 @@ export function isCreationStepComplete(
       }
       const protCount = state.classProtectionChoices?.length ?? 0;
       if (protCount < cls.protectionProficiencies.chooseCount) return false;
+      // Valida compatibilidade da escolha de armas de herança (ex.: Arcanum de Talyiesin) com a classe escolhida
+      if (state.legacyId && state.heritageId) {
+        const legacy = dataRegistry.getLegacyById(state.legacyId);
+        const heritage = legacy?.heritages.find((h) => h.id === state.heritageId);
+        const cfg = heritage?.weaponProficiencyChoices;
+        if (cfg && cfg.fallbackIfProficientInCategory) {
+          const targetLabel =
+            cfg.fallbackIfProficientInCategory.proficiencyLabel.toLowerCase();
+          const bg = state.backgroundId
+            ? dataRegistry.getBackgroundById(state.backgroundId)
+            : undefined;
+          const alreadyProficient =
+            cls.weaponProficiencies.some((p) => p.toLowerCase() === targetLabel) ||
+            Boolean(
+              bg?.sheetActions?.some(
+                (a) =>
+                  a.type === 'grantProficiency' &&
+                  a.proficiency.toLowerCase() === targetLabel
+              )
+            );
+          const allEquipment = dataRegistry.getEquipment();
+          const allowedCategory = alreadyProficient
+            ? cfg.fallbackIfProficientInCategory.category
+            : cfg.category;
+          const requiredPick = alreadyProficient
+            ? cfg.fallbackIfProficientInCategory.pick
+            : cfg.pick;
+          const allowedSet = new Set(
+            allEquipment
+              .filter((e) => e.category === allowedCategory)
+              .map((e) => e.name.toLowerCase())
+          );
+          const validCount = Array.from(
+            new Set(state.heritageWeaponProficiencyChoices ?? [])
+          ).filter((w) => allowedSet.has(w.toLowerCase())).length;
+          if (validCount < requiredPick) return false;
+        }
+        const profCfg = heritage?.proficiencyChoice;
+        if (profCfg && state.heritageProficiencyMode === 'weapon') {
+          const allowedSet = new Set(
+            dataRegistry
+              .getEquipment()
+              .filter((e) => e.category === profCfg.weaponOption.category)
+              .map((e) => e.name.toLowerCase())
+          );
+          const validCount = Array.from(
+            new Set(state.heritageWeaponProficiencyChoices ?? [])
+          ).filter((w) => allowedSet.has(w.toLowerCase())).length;
+          if (validCount < profCfg.weaponOption.pick) return false;
+        }
+      }
       return true;
     }
     case 'attributes': {
@@ -500,6 +714,16 @@ export function buildLevel1Sheet(
       }
     }
   }
+  let validLegacySkills: SkillId[] | undefined;
+  if (legacy?.skillChoices && state.legacySkillChoices?.length) {
+    const allowed = legacy.skillChoices.from
+      ? new Set(legacy.skillChoices.from)
+      : undefined;
+    validLegacySkills = Array.from(new Set(state.legacySkillChoices))
+      .filter((sk) => !allowed || allowed.has(sk))
+      .slice(0, legacy.skillChoices.pick);
+    originSkillGrants.push(...validLegacySkills);
+  }
   const heritage = legacy?.heritages.find((h) => h.id === heritageId);
   if (heritage?.sheetActions) {
     for (const act of heritage.sheetActions) {
@@ -507,6 +731,15 @@ export function buildLevel1Sheet(
         originSkillGrants.push(act.skillId);
       }
     }
+  }
+  if (heritage?.skillChoices && state.heritageSkillChoices?.length) {
+    const allowed = heritage.skillChoices.from
+      ? new Set(heritage.skillChoices.from)
+      : undefined;
+    const validHeritageSkills = Array.from(new Set(state.heritageSkillChoices))
+      .filter((sk) => !allowed || allowed.has(sk))
+      .slice(0, heritage.skillChoices.pick);
+    originSkillGrants.push(...validHeritageSkills);
   }
   if (state.backgroundSkillChoices) {
     originSkillGrants.push(...state.backgroundSkillChoices);
@@ -546,11 +779,71 @@ export function buildLevel1Sheet(
       equipmentProficiencies.push(act.proficiency);
     }
   }
+  if (heritage?.weaponProficiencyChoices && state.heritageWeaponProficiencyChoices?.length) {
+    const cfg = heritage.weaponProficiencyChoices;
+    const fallback = cfg.fallbackIfProficientInCategory;
+    const alreadyProficient = Boolean(
+      fallback &&
+        equipmentProficiencies.some(
+          (p) => p.toLowerCase() === fallback.proficiencyLabel.toLowerCase()
+        )
+    );
+    const allowedCategory =
+      alreadyProficient && fallback ? fallback.category : cfg.category;
+    const maxPick = alreadyProficient && fallback ? fallback.pick : cfg.pick;
+    const allowedNamesByLower = new Map(
+      dataRegistry
+        .getEquipment()
+        .filter((e) => e.category === allowedCategory)
+        .map((e) => [e.name.toLowerCase(), e.name])
+    );
+    const validWeapons = Array.from(new Set(state.heritageWeaponProficiencyChoices))
+      .map((w) => allowedNamesByLower.get(w.toLowerCase()))
+      .filter((name): name is string => Boolean(name))
+      .slice(0, maxPick);
+    for (const weaponName of validWeapons) {
+      if (!equipmentProficiencies.some((p) => p.toLowerCase() === weaponName.toLowerCase())) {
+        equipmentProficiencies.push(weaponName);
+      }
+    }
+  }
+  if (heritage?.proficiencyChoice) {
+    const cfg = heritage.proficiencyChoice;
+    if (state.heritageProficiencyMode === 'fixed') {
+      const targetProf = cfg.fixedOption.proficiency;
+      if (!equipmentProficiencies.some((p) => p.toLowerCase() === targetProf.toLowerCase())) {
+        equipmentProficiencies.push(targetProf);
+      }
+    } else if (state.heritageProficiencyMode === 'weapon') {
+      const allowedNamesByLower = new Map(
+        dataRegistry
+          .getEquipment()
+          .filter((e) => e.category === cfg.weaponOption.category)
+          .map((e) => [e.name.toLowerCase(), e.name])
+      );
+      const validWeapons = Array.from(new Set(state.heritageWeaponProficiencyChoices ?? []))
+        .map((w) => allowedNamesByLower.get(w.toLowerCase()))
+        .filter((name): name is string => Boolean(name))
+        .slice(0, cfg.weaponOption.pick);
+      for (const weaponName of validWeapons) {
+        if (!equipmentProficiencies.some((p) => p.toLowerCase() === weaponName.toLowerCase())) {
+          equipmentProficiencies.push(weaponName);
+        }
+      }
+    }
+  }
 
   // Idiomas
   const languages = Array.from(
     new Set(['Comum', ...(bg?.languagesFixed ?? []), ...(state.backgroundLanguages ?? [])])
   );
+
+  // Magias aprendidas por Herança/Legado (não sofrem penalidade arcana de armaduras e escudos)
+  const validHeritageSpells = heritage?.spellChoices
+    ? Array.from(new Set(state.heritageSpellChoices ?? []))
+        .filter((sid) => dataRegistry.getSpellById(sid)?.layer === heritage.spellChoices!.layer)
+        .slice(0, heritage.spellChoices.pick)
+    : [];
 
   // Talentos iniciais (Legado/Maldição)
   const talentIds = state.legacyTalentId ? [state.legacyTalentId] : [];
@@ -572,6 +865,9 @@ export function buildLevel1Sheet(
     motivation: state.motivation,
     presentationPhrase: state.presentationPhrase,
     legacyId,
+    ...(validLegacySkills && validLegacySkills.length > 0
+      ? { legacySkillChoices: validLegacySkills }
+      : {}),
     heritageId,
     curseId: state.curseId,
     backgroundId,
@@ -586,6 +882,9 @@ export function buildLevel1Sheet(
     pathIds: [],
     advancedPathIds: [],
     fightingStyleId: state.fightingStyleId,
+    ...(heritage?.fightingStyleChoice && state.heritageFightingStyleId
+      ? { heritageFightingStyleId: state.heritageFightingStyleId }
+      : {}),
     specialtyId: state.specialtyId,
     occultistTradition: state.occultistTradition,
     spellcastingAttribute: state.spellcastingAttribute,
@@ -594,21 +893,57 @@ export function buildLevel1Sheet(
     originSkillGrants,
     originResistanceGrants: [],
     classSkillGrants,
-    aptitudes: (state.backgroundAptitudeChoices ?? []).map((name, idx) => ({
-      id: `apt-${idx + 1}`,
-      name,
-      rank: 'proficient' as const,
-      defaultAttribute: 'INT' as const,
-    })),
+    aptitudes: (() => {
+      const validHeritageApts = heritage?.aptitudeChoices
+        ? Array.from(
+            new Set(
+              (state.heritageAptitudeChoices ?? [])
+                .map((a) => a.trim())
+                .filter(Boolean)
+            )
+          ).slice(0, heritage.aptitudeChoices.pick)
+        : [];
+      const bgApts = (state.backgroundAptitudeChoices ?? [])
+        .map((a) => a.trim())
+        .filter(Boolean);
+      const merged = new Map<string, { name: string; count: number }>();
+      for (const name of [...validHeritageApts, ...bgApts]) {
+        const key = name.toLowerCase();
+        const prev = merged.get(key);
+        if (prev) {
+          prev.count += 1;
+        } else {
+          merged.set(key, { name, count: 1 });
+        }
+      }
+      return Array.from(merged.values()).map((entry, idx) => ({
+        id: `apt-${idx + 1}`,
+        name: entry.name,
+        rank: entry.count > 1 ? ('expert' as const) : ('proficient' as const),
+        defaultAttribute: 'INT' as const,
+      }));
+    })(),
     languages,
     equipmentProficiencies,
     protectionProficiencies,
     talentIds,
-    spellIds: [...(state.initialSpellIds ?? [])],
-    trickIds: [
-      ...(state.initialTrickIds ?? []),
-      ...(state.intBonusTrickChoices ?? []),
-    ],
+    spellIds: Array.from(
+      new Set([...(state.initialSpellIds ?? []), ...validHeritageSpells])
+    ),
+    ...(validHeritageSpells.length > 0
+      ? { legacySpellIds: validHeritageSpells }
+      : {}),
+    trickIds: Array.from(
+      new Set([
+        ...(state.initialTrickIds ?? []),
+        ...(state.intBonusTrickChoices ?? []),
+        ...(heritage?.trickChoices
+          ? (state.heritageTrickChoices ?? [])
+              .filter((tid) => dataRegistry.getSpellById(tid)?.layer === 'truque')
+              .slice(0, heritage.trickChoices.pick)
+          : []),
+      ])
+    ),
     customAbilities: [],
     customEffects: [],
     inventory: state.initialInventory ?? [],

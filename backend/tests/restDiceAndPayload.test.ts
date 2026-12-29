@@ -180,6 +180,32 @@ describe('Descansos (p. 60), Rolador de Dados & Catarse (p. 21) e Persistência 
     );
     expect(catharsisRoll.rolls).toEqual([4]);
     expect(catharsisRoll.advantage).toBe('normal');
+
+    // Adaptável (Elfe): intervenções de Catarse em rolagens com catharsisAdvantage=true rolam 2d6 mantendo o maior
+    const adaptavelTest = rollDice(
+      {
+        label: 'Cultura (INT)',
+        kind: 'test',
+        diceCount: 1,
+        diceSides: 20,
+        modifier: 3,
+        catharsisAdvantage: true,
+        catharsisAdvantageLabel: 'Adaptável (Elfe)',
+      },
+      () => 9 / 20 // rola 10 -> total 13
+    );
+    expect(adaptavelTest.catharsisAdvantage).toBe(true);
+    const afterCatharsis = applyCatharsisToRoll(
+      adaptavelTest,
+      'add',
+      seq([1 / 6, 4 / 6]) // rola 2 e 5 -> mantém o maior (5)!
+    );
+    expect(afterCatharsis.catharsisInterventions[0]).toEqual({
+      dieRoll: 5,
+      rolls: [2, 5],
+      mode: 'add',
+    });
+    expect(afterCatharsis.total).toBe(18); // 13 + 5
   });
 
   it('marca sucesso crítico (20) e falha crítica (1) somente pelo valor natural do d20 antes do modificador', () => {

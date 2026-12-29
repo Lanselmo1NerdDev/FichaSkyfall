@@ -185,6 +185,16 @@ function collectSheetAbilities(sheet: SkyfallSheet): ExportableAbility[] {
       if (chosenOpt) pushBlock(chosenOpt);
     }
   }
+  if (
+    sheet.heritageFightingStyleId &&
+    sheet.heritageFightingStyleId !== sheet.fightingStyleId
+  ) {
+    const combatenteDef = dataRegistry.getClassById('combatente');
+    const heritageStyle = combatenteDef?.subChoices?.options.find(
+      (o) => o.id === sheet.heritageFightingStyleId
+    );
+    if (heritageStyle) pushBlock(heritageStyle);
+  }
 
   // Habilidades de Trilhas (iniciais e avançadas)
   for (const pid of sheet.pathIds) {
